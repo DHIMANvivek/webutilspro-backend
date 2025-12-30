@@ -21,7 +21,14 @@ const mcpRoutes = require('./routes/mcp.routes');
 const app = express();
 
 // Connect to MongoDB
-connectDB();
+// Connect to MongoDB
+if (!process.env.MONGODB_URI) {
+    console.error('❌ FATAL: MONGODB_URI is not defined in environment variables.');
+    // Keep alive briefly to ensure log persistence
+    setTimeout(() => process.exit(1), 1000);
+} else {
+    connectDB();
+}
 
 // Security & Middleware
 app.use(helmet());
