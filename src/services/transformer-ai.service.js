@@ -1,5 +1,3 @@
-const { pipeline } = require('@xenova/transformers');
-
 /**
  * Transformer-based AI Service
  * Uses HuggingFace transformers for intelligent tool selection
@@ -22,6 +20,9 @@ class TransformerAIService {
 
         try {
             console.log('[Transformer AI] Initializing models...');
+
+            // Dynamically import the ES module
+            const { pipeline } = await import('@xenova/transformers');
 
             // Zero-shot classifier for intent classification
             // This model can classify text into ANY categories without training
