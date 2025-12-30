@@ -163,6 +163,46 @@ exports.listPrompts = async (req, res) => {
 };
 
 /**
+ * Get all capabilities (tools, resources, prompts) in one call
+ * This helps avoid session race conditions from multiple parallel requests
+ */
+exports.getCapabilities = async (req, res) => {
+    try {
+        const sessionId = req.sessionID;
+        console.log('[MCP Controller] Get capabilities - Session ID:', sessionId);
+
+        // Execute all discovery calls
+        const [tools, resources, prompts] = await Promise.all([
+            mcpService.listTools(sessionId).catch(e => {
+                console.warn('[MCP Controller] Tools warning:', e.message);
+                return [];
+            }),
+            mcpService.listResources(sessionId).catch(e => {
+                console.warn('[MCP Controller] Resources warning:', e.message);
+                return [];
+            }),
+            mcpService.listPrompts(sessionId).catch(e => {
+                console.warn('[MCP Controller] Prompts warning:', e.message);
+                return [];
+            })
+        ]);
+
+        res.json({
+            success: true,
+            tools,
+            resources,
+            prompts
+        });
+    } catch (error) {
+        console.error('[MCP Controller] Get capabilities error:', error);
+        res.status(500).json({
+            success: false,
+            message: error.message
+        });
+    }
+};
+
+/**
  * Execute a tool directly
  */
 exports.executeTool = async (req, res) => {

@@ -11,6 +11,7 @@ router.get('/status', mcpController.status);
 router.get('/presets', mcpController.getPresets);
 
 // Discovery endpoints
+router.get('/capabilities', mcpController.getCapabilities);
 router.get('/tools', mcpController.listTools);
 router.get('/resources', mcpController.listResources);
 router.get('/prompts', mcpController.listPrompts);

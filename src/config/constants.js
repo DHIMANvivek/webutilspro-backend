@@ -13,5 +13,9 @@ module.exports = {
     CACHE_TTL: parseInt(process.env.CACHE_TTL) || 3600,
 
     // CORS
-    ALLOWED_ORIGINS: process.env.ALLOWED_ORIGINS?.split(',') || ['http://localhost:3000']
+    ALLOWED_ORIGINS: process.env.ALLOWED_ORIGINS?.split(',') || [
+        'http://localhost:3000',
+        'http://localhost:3001',
+        'http://localhost:3002'
+    ]
 };
