@@ -17,10 +17,10 @@ const sessionConfig = {
     //     collectionName: 'sessions',
     // }),
     cookie: {
-        secure: process.env.NODE_ENV === 'production',
+        secure: process.env.USE_SECURE_COOKIES === 'true', // Default to false for HTTP VPS support
         httpOnly: true,
         maxAge: parseInt(process.env.SESSION_MAX_AGE) || 1800000,
-        sameSite: process.env.NODE_ENV === 'production' ? 'strict' : 'lax' // Allow cross-origin in development
+        sameSite: process.env.COOKIE_SAME_SITE || 'lax' // Default to lax for cross-origin dev/prod mismatch
     },
     name: 'webutilspro.sid',
     rolling: true
