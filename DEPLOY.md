@@ -32,29 +32,50 @@ npm install -g pm2
 Clone your repository and set up environment variables.
 
 ```bash
-# Go home
-cd ~
+## 2. Setup Project (Private Repository)
+Since your repository is private, you need to authorize your VPS to access it using a "Deploy Key".
 
-# Clone Repo (If private, you might need to use an SSH Deployment Key or Token)
-# Replacing with your repo URL
-git clone https://github.com/DHIMANvivek/webutilspro-backend.git
+1.  **Generate a Key on VPS:**
+    Run this **ON YOUR VPS**:
+    ```bash
+    ssh-keygen -t ed25519 -C "vps-deploy-key" -f ~/.ssh/id_ed25519 -N ""
+    cat ~/.ssh/id_ed25519.pub
+    ```
+    *Copy the output (starts with `ssh-ed25519 ...`).*
 
-# Enter directory
-cd webutilspro-backend
+2.  **Add Key to GitHub:**
+    - Go to your Repository on GitHub.
+    - Settings -> **Deploy Keys** -> **Add deploy key**.
+    - Title: `VPS`
+    - Key: (Paste the key you just copied)
+    - **Do NOT** check "Allow write access" (unless you need it), read-only is safer.
+    - Click **Add key**.
 
-# Setup Env
-cp .env.example .env
-nano .env
-# PASTE your production environment variables here (MONGO_URI, secrets, etc.)
-# Ctrl+X, Y, Enter to save.
+3.  **Clone & Run:**
+    Now, back **ON YOUR VPS**, run:
+    ```bash
+    # 1. Add GitHub to known hosts (Avoids "Are you sure?" prompt)
+    mkdir -p ~/.ssh
+    ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts
 
-# Install dependencies
-npm install --production
+    # 2. Go home & Clone
+    cd ~
+    git clone git@github.com:DHIMANvivek/webutilspro-backend.git
 
-# Start with PM2
-pm2 start ecosystem.config.js --env production
-pm2 save
-pm2 startup
+    # Enter directory
+    cd webutilspro-backend
+
+    # Setup Env
+    cp .env.example .env
+    nano .env
+    # PASTE your production variables. Save (Ctrl+X, Y, Enter).
+
+    # Install & Start
+    npm install --production
+    pm2 start ecosystem.config.js --env production
+    pm2 save
+    pm2 startup
+    ```
 ```
 
 ## 3. Configure GitHub Actions (Auto-Deploy)
