@@ -42,28 +42,6 @@ module.exports = {
                 'Date formatting',
                 'Zero dependencies'
             ]
-        },
-        {
-            id: 'woocommerce-server',
-            name: 'WooCommerce Server',
-            description: 'Manage products and orders (Requires Keys)',
-            command: 'node',
-            args: ['src/custom-mcp-servers/woocommerce-server.js'],
-            env: {
-                'WOO_URL': 'https://your-store.com',
-                'WOO_KEY': 'ck_...',
-                'WOO_SECRET': 'cs_...'
-            },
-            requiresAuth: true,
-            category: 'business',
-            tags: ['ecommerce', 'woocommerce', 'products', 'orders', 'local'],
-            icon: '🛒',
-            features: [
-                'List/Create Products',
-                'Manage Orders',
-                'View Customers',
-                'Secure Connection'
-            ]
         }
     ]
 };
