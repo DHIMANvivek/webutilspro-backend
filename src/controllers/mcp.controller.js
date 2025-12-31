@@ -31,13 +31,16 @@ exports.connect = async (req, res) => {
             env: env || {}
         });
 
-        // Explicitly save session to ensure it persists
-        req.session.save((err) => {
-            if (err) {
-                console.error('[MCP Controller] Error saving session:', err);
-            } else {
-                console.log('[MCP Controller] Session saved successfully');
-            }
+        // Explicitly save session to ensure it persists before responding
+        await new Promise((resolve) => {
+            req.session.save((err) => {
+                if (err) {
+                    console.error('[MCP Controller] Error saving session:', err);
+                } else {
+                    console.log('[MCP Controller] Session saved successfully');
+                }
+                resolve();
+            });
         });
 
         res.json(result);

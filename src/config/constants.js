@@ -6,7 +6,7 @@ module.exports = {
     // Rate Limiting
     RATE_LIMIT: {
         WINDOW_MS: parseInt(process.env.RATE_LIMIT_WINDOW_MS) || 60000,
-        MAX_REQUESTS: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS) || 10
+        MAX_REQUESTS: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS) || 20
     },
 
     // Cache
