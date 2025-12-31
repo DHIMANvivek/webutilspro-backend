@@ -49,13 +49,19 @@ const cacheMiddleware = async (req, res, next) => {
                 return originalJson(data);
             }
 
-            // Save to cache
-            Cache.create({
-                key: req.cacheKey,
-                endpoint: req.path,
-                response: data,
-                expiresAt: new Date(Date.now() + CACHE_TTL * 1000)
-            }).catch(err => console.error('Cache save error:', err));
+            // Save to cache using upsert to avoid duplicate key errors from race conditions
+            Cache.findOneAndUpdate(
+                { key: req.cacheKey },
+                {
+                    $set: {
+                        endpoint: req.path,
+                        response: data,
+                        expiresAt: new Date(Date.now() + CACHE_TTL * 1000)
+                    },
+                    $setOnInsert: { hits: 1 }
+                },
+                { upsert: true, new: true }
+            ).catch(err => console.error('Cache save error:', err));
 
             console.log(`💾 Cached response for ${req.path}`);
             return originalJson(data);

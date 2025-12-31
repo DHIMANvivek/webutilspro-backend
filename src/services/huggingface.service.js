@@ -1,8 +1,7 @@
-const axios = require('axios');
+const { HfInference } = require('@huggingface/inference');
 
-// Hugging Face Inference API
-const HF_API_URL = 'https://router.huggingface.co';
 const HF_API_KEY = process.env.HUGGINGFACE_API_KEY;
+const hf = new HfInference(HF_API_KEY);
 
 class HuggingFaceService {
     /**
@@ -10,38 +9,37 @@ class HuggingFaceService {
      */
     async explainError(code, errorMessage) {
         try {
-            const prompt = `Explain this error and how to fix it:\n\nCode: ${code}\n\nError: ${errorMessage}\n\nExplanation:`;
+            const systemPrompt = "You are an expert software engineer. Given a code snippet and an error message, explain why the error is happening and provide clear steps to fix it. Keep your explanation concise and helpful.";
+            const userPrompt = `Code context:\n${code}\n\nError message:\n${errorMessage}\n\nDetailed Explanation:`;
 
-            // Using serverless inference endpoint
-            const response = await axios.post(
-                `${HF_API_URL}/models/distilgpt2`,
-                {
-                    inputs: prompt,
-                    options: {
-                        use_cache: false,
-                        wait_for_model: true
-                    }
-                },
-                {
-                    headers: {
-                        'Authorization': `Bearer ${HF_API_KEY}`,
-                        'Content-Type': 'application/json'
-                    },
-                    timeout: 30000
+            const response = await hf.textGeneration({
+                model: 'mistralai/Mistral-7B-Instruct-v0.3',
+                inputs: `<s>[INST] ${systemPrompt}\n\n${userPrompt} [/INST]`,
+                parameters: {
+                    max_new_tokens: 500,
+                    temperature: 0.7,
                 }
-            );
+            });
 
-            const generated = response.data[0]?.generated_text || response.data.generated_text || 'AI analysis of the error';
+            const generatedText = response.generated_text || 'AI was unable to generate a specific explanation for this error.';
 
             return {
-                explanation: generated.replace(prompt, '').trim() || 'The AI model is currently loading. Please try again in a moment.',
-                model: 'distilgpt2'
+                explanation: generatedText.trim(),
+                model: 'mistralai/Mistral-7B-Instruct-v0.3'
             };
         } catch (error) {
-            console.error('HF Error Explainer failed:', error.response?.data || error.message);
+            console.error('HF Error Explainer failed:', error.message);
+
+            // If it's a model loading error, provide a specific message
+            if (error.message?.includes('currently loading')) {
+                return {
+                    explanation: "The AI model is currently warming up on Hugging Face servers. This usually takes 30-60 seconds. Please try again in a moment.",
+                    model: 'mistralai',
+                    isLoading: true
+                };
+            }
 
             // Provide smart fallback based on error analysis
-            // Use the user's error message parameter, not the caught error
             const analysis = this.analyzeError(code, errorMessage);
 
             return {
@@ -84,36 +82,28 @@ class HuggingFaceService {
      */
     async optimizePrompt(prompt) {
         try {
-            const input = `Rewrite this prompt to be clearer and more effective:\n\n${prompt}\n\nImproved version:`;
+            const systemPrompt = "You are an expert prompt engineer. Transform the given user prompt into a more effective, clear, and detailed version that will get better results from AI models.";
+            const userPrompt = `Original prompt: "${prompt}"\n\nOptimized prompt:`;
 
-            const response = await axios.post(
-                `${HF_API_URL}/models/distilgpt2`,
-                {
-                    inputs: input,
-                    options: {
-                        use_cache: false,
-                        wait_for_model: true
-                    }
-                },
-                {
-                    headers: {
-                        'Authorization': `Bearer ${HF_API_KEY}`,
-                        'Content-Type': 'application/json'
-                    },
-                    timeout: 30000
+            const response = await hf.textGeneration({
+                model: 'mistralai/Mistral-7B-Instruct-v0.3',
+                inputs: `<s>[INST] ${systemPrompt}\n\n${userPrompt} [/INST]`,
+                parameters: {
+                    max_new_tokens: 500,
+                    temperature: 0.7,
                 }
-            );
+            });
 
-            const optimizedText = (response.data[0]?.generated_text || response.data.generated_text || prompt).replace(input, '').trim();
+            const optimizedText = (response.generated_text || prompt).trim();
 
             return {
                 originalPrompt: prompt,
-                optimizedPrompt: optimizedText || prompt,
+                optimizedPrompt: optimizedText,
                 improvements: this.extractImprovements(prompt, optimizedText),
-                model: 'distilgpt2'
+                model: 'mistralai/Mistral-7B-Instruct-v0.3'
             };
         } catch (error) {
-            console.error('HF Prompt Optimizer failed:', error.response?.data || error.message);
+            console.error('HF Prompt Optimizer failed:', error.message);
 
             // Provide genuinely helpful fallback optimization
             const improvedPrompt = this.createBetterPrompt(prompt);
