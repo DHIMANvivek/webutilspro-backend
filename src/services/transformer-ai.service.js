@@ -154,6 +154,7 @@ class TransformerAIService {
                     };
                 }
 
+                const matchedTool = scoredTools[0].tool;
                 const toolArguments = this.extractToolArguments(message, matchedTool);
 
                 return {
