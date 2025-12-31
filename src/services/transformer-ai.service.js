@@ -149,6 +149,31 @@ class TransformerAIService {
             if (tool) return tool;
         }
 
+        if (lowerMsg.includes('timestamp') || lowerMsg.includes('unix')) {
+            const tool = availableTools.find(t => t.name === 'get_timestamp');
+            if (tool) return tool;
+        }
+
+        if (lowerMsg.includes('week')) {
+            const tool = availableTools.find(t => t.name === 'get_week_year');
+            if (tool) return tool;
+        }
+
+        if (lowerMsg.includes('convert') || lowerMsg.includes('change')) {
+            const tool = availableTools.find(t => t.name === 'convert_time');
+            if (tool) return tool;
+        }
+
+        if (lowerMsg.includes('ago') || lowerMsg.includes('from now') || lowerMsg.includes('relative')) {
+            const tool = availableTools.find(t => t.name === 'relative_time');
+            if (tool) return tool;
+        }
+
+        if (lowerMsg === 'days' || lowerMsg.includes('days in')) {
+            const tool = availableTools.find(t => t.name === 'days_in_month');
+            if (tool) return tool;
+        }
+
         // Custom/IST heuristics
         if (lowerMsg.includes('ist') || lowerMsg.includes('india time')) {
             const tool = availableTools.find(t => t.name === 'get_ist_time' || t.name === 'current_time');
