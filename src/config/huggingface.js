@@ -1,7 +1,9 @@
 const { HfInference } = require('@huggingface/inference');
 
 // Use the new router endpoint
-const hf = new HfInference(process.env.HUGGINGFACE_API_KEY);
+const hf = new HfInference(process.env.HUGGINGFACE_API_KEY, {
+    baseUrl: 'https://router.huggingface.co'
+});
 
 // AI Models Configuration
 const MODELS = {
