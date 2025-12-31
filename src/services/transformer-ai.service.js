@@ -15,74 +15,42 @@ class TransformerAIService {
      */
     async ensureBaseInitialized() {
         if (this.isInitializedBase) return;
-
         const { env } = await import('@xenova/transformers');
-
-        // Authenticate for hub access
         if (process.env.HUGGINGFACE_API_KEY) {
             env.token = process.env.HUGGINGFACE_API_KEY;
         }
-
         env.allowLocalModels = true;
         env.useBrowserCache = false;
-
         this.isInitializedBase = true;
     }
 
-    /**
-     * Lazy load the Classifier model (for Tool Selection)
-     */
     async getClassifier() {
         if (this.classifier) return this.classifier;
-
         await this.ensureBaseInitialized();
         console.log('🧠 [Transformer AI] Lazy-loading Classifier...');
         const { pipeline } = await import('@xenova/transformers');
-
-        this.classifier = await pipeline(
-            'zero-shot-classification',
-            'Xenova/distilbert-base-uncased-mnli'
-        );
+        this.classifier = await pipeline('zero-shot-classification', 'Xenova/distilbert-base-uncased-mnli');
         return this.classifier;
     }
 
-    /**
-     * Lazy load the Embedder model (for Semantic Matching)
-     */
     async getEmbedder() {
         if (this.embedder) return this.embedder;
-
         await this.ensureBaseInitialized();
         console.log('🧠 [Transformer AI] Lazy-loading Embedder...');
         const { pipeline } = await import('@xenova/transformers');
-
-        this.embedder = await pipeline(
-            'feature-extraction',
-            'Xenova/all-MiniLM-L6-v2'
-        );
+        this.embedder = await pipeline('feature-extraction', 'Xenova/all-MiniLM-L6-v2');
         return this.embedder;
     }
 
-    /**
-     * Lazy load the Generator model (for Error Explanations)
-     */
     async getGenerator() {
         if (this.generator) return this.generator;
-
         await this.ensureBaseInitialized();
         console.log('🧠 [Transformer AI] Lazy-loading Generator...');
         const { pipeline } = await import('@xenova/transformers');
-
-        this.generator = await pipeline(
-            'text2text-generation',
-            'Xenova/LaMini-Flan-T5-77M'
-        );
+        this.generator = await pipeline('text2text-generation', 'Xenova/LaMini-Flan-T5-77M');
         return this.generator;
     }
 
-    /**
-     * Calculate cosine similarity between two vectors
-     */
     cosineSimilarity(vecA, vecB) {
         const dotProduct = vecA.reduce((sum, a, i) => sum + a * vecB[i], 0);
         const magnitudeA = Math.sqrt(vecA.reduce((sum, a) => sum + a * a, 0));
@@ -90,15 +58,44 @@ class TransformerAIService {
         return dotProduct / (magnitudeA * magnitudeB);
     }
 
+    async getEmbedding(text) {
+        const embedder = await this.getEmbedder();
+        const output = await embedder(text, { pooling: 'mean', normalize: true, truncation: true });
+        return Array.from(output.data);
+    }
+
     /**
      * Interpret MCP command using transformer models
      */
     async interpretMCPCommand(message, availableTools = [], history = []) {
         try {
-            const classifier = await this.getClassifier();
-            console.log('[Transformer AI] Interpreting intent...');
+            console.log('[Transformer AI] Interpreting:', message);
+            const lowerMessage = message.toLowerCase().trim();
 
-            // ... (Rest of logic remains the same but uses 'classifier')
+            if (/(list|show|what|which|available).*(tools?|commands?|functions?)/i.test(message)) {
+                return {
+                    intent: 'list_tools',
+                    response: `Available tools:\n\n${availableTools.map(t => `• ${t.name}: ${t.description || 'No description'}`).join('\n')}`,
+                    toolName: null,
+                    arguments: {}
+                };
+            }
+
+            if (availableTools.length === 0) {
+                return { intent: 'error', response: 'No tools available.', toolName: null, arguments: {} };
+            }
+
+            const heuristicMatch = this.matchToolsByHeuristics(message, availableTools);
+            if (heuristicMatch) {
+                return {
+                    intent: 'execute_tool',
+                    response: `Executing ${heuristicMatch.name}...`,
+                    toolName: heuristicMatch.name,
+                    arguments: this.extractToolArguments(message, heuristicMatch)
+                };
+            }
+
+            const classifier = await this.getClassifier();
             const toolLabels = availableTools.map(tool => `${tool.name.replace(/_/g, ' ')} - ${tool.description || ''}`);
             const classificationResult = await classifier(message, toolLabels, { multi_label: false, truncation: true });
 
@@ -106,40 +103,97 @@ class TransformerAIService {
             const bestTool = availableTools[toolLabels.indexOf(classificationResult.labels[0])];
 
             if (bestScore < 0.25) {
-                const embedder = await this.getEmbedder();
-                // (Semantic matching logic using embedder)
-                return { intent: 'unknown', response: "Confidence too low for tool selection." };
+                const scoredTools = await this.scoreToolsBySimilarity(message, availableTools);
+                if (scoredTools[0].score < 0.25) {
+                    return { intent: 'unknown', response: "Confidence too low.", toolName: null, arguments: {} };
+                }
+                const matchedTool = scoredTools[0].tool;
+                return {
+                    intent: 'execute_tool',
+                    response: `Executing ${matchedTool.name}...`,
+                    toolName: matchedTool.name,
+                    arguments: this.extractToolArguments(message, matchedTool)
+                };
             }
 
             return {
                 intent: 'execute_tool',
+                response: `Executing ${bestTool.name}...`,
                 toolName: bestTool.name,
-                arguments: {} // Simpler version for this iteration
+                arguments: this.extractToolArguments(message, bestTool)
             };
         } catch (error) {
-            console.error('[Transformer AI] MCP Error:', error);
-            return { intent: 'error', response: error.message };
+            console.error('[Transformer AI] Error:', error);
+            return { intent: 'error', response: `Error: ${error.message}`, toolName: null, arguments: {} };
         }
     }
 
-    /**
-     * Explain a code error locally using a small transformer model
-     */
+    async scoreToolsBySimilarity(message, availableTools) {
+        const messageEmbedding = await this.getEmbedding(message);
+        const scoredTools = await Promise.all(availableTools.map(async (tool) => {
+            const toolText = `${tool.name.replace(/_/g, ' ')} ${tool.description || ''}`;
+            const toolEmbedding = await this.getEmbedding(toolText);
+            const similarity = this.cosineSimilarity(messageEmbedding, toolEmbedding);
+            return { tool, score: similarity };
+        }));
+        scoredTools.sort((a, b) => b.score - a.score);
+        return scoredTools;
+    }
+
+    matchToolsByHeuristics(message, availableTools) {
+        const lowerMsg = message.toLowerCase().trim();
+        if (/^(search|find|look up|where|what|how)/i.test(lowerMsg)) {
+            const searchTool = availableTools.find(t => t.name.includes('search') || t.name.includes('google') || t.name.includes('location'));
+            if (searchTool) return searchTool;
+        }
+        return null;
+    }
+
+    extractToolArguments(message, tool) {
+        const toolArguments = {};
+        const schema = tool.inputSchema || {};
+        const properties = schema.properties || {};
+        const requiredArgs = schema.required || [];
+
+        const allNumbers = (message.match(/\d+(\.\d+)?/g) || []).map(n => ({ val: n, used: false }));
+        const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+        for (const [argName, argSchema] of Object.entries(properties)) {
+            const argType = argSchema.type;
+            const escapedName = escapeRegex(argName);
+
+            // Numeric extraction
+            if (argType === 'number' || argType === 'integer') {
+                const regex = new RegExp(`(?:${escapedName})\\s*(?:is|:|=)?\\s*(\\d+(?:\\.\\d+)?)`, 'i');
+                const match = message.match(regex);
+                if (match) {
+                    toolArguments[argName] = argType === 'integer' ? parseInt(match[1]) : parseFloat(match[1]);
+                    const numObj = allNumbers.find(n => n.val === match[1] && !n.used);
+                    if (numObj) numObj.used = true;
+                }
+            }
+            // String extraction (Crucial for queries)
+            else if (argType === 'string' || !argType) {
+                if (argName === 'query' || argName.includes('query') || argName.includes('search') || argName === 'location') {
+                    // Logic to extract relevant text after the command
+                    let query = message.replace(/^(search for|find|look up|where is|what is|get|show|think about|tell me)\s+/i, '');
+                    query = query.replace(/^the\s+/i, '').trim();
+                    if (query) toolArguments[argName] = query;
+                } else if (requiredArgs.includes(argName) && !toolArguments[argName]) {
+                    // Positional fallback for short messages like "ludhiana"
+                    toolArguments[argName] = message.trim();
+                }
+            }
+        }
+        return toolArguments;
+    }
+
     async explainErrorLocally(code, errorMessage) {
         try {
             const generator = await this.getGenerator();
             const prompt = `Explain why this programming error happens and how to fix it: Code: ${code} Error: ${errorMessage}`;
-
             console.log('🤖 [Transformer AI] Generating local explanation...');
-            const result = await generator(prompt, {
-                max_new_tokens: 200,
-                temperature: 0.7,
-                do_sample: true,
-                repetition_penalty: 1.2,
-                top_p: 0.9,
-                top_k: 40
-            });
-
+            const result = await generator(prompt, { max_new_tokens: 200, temperature: 0.7, do_sample: true, repetition_penalty: 1.2, top_p: 0.9, top_k: 40 });
             return result[0].generated_text;
         } catch (error) {
             console.error('[Transformer AI] Local explanation failed:', error);
@@ -147,24 +201,12 @@ class TransformerAIService {
         }
     }
 
-    /**
-     * Optimize a prompt locally using a small transformer model
-     */
     async optimizePromptLocally(prompt) {
         try {
             const generator = await this.getGenerator();
             const input = `Optimize this AI prompt to be more detailed: "${prompt}"`;
-
             console.log('🤖 [Transformer AI] Generating local optimization...');
-            const result = await generator(input, {
-                max_new_tokens: 250,
-                temperature: 0.7,
-                do_sample: true,
-                repetition_penalty: 1.2,
-                top_p: 0.9,
-                top_k: 40
-            });
-
+            const result = await generator(input, { max_new_tokens: 250, temperature: 0.7, do_sample: true, repetition_penalty: 1.2, top_p: 0.9, top_k: 40 });
             return result[0].generated_text;
         } catch (error) {
             console.error('[Transformer AI] Local optimization failed:', error);
