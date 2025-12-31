@@ -22,7 +22,6 @@ const contactRoutes = require('./routes/contact.routes');
 const app = express();
 
 // Connect to MongoDB
-// Connect to MongoDB
 if (!process.env.MONGODB_URI) {
     console.error('❌ FATAL: MONGODB_URI is not defined in environment variables.');
     // Keep alive briefly to ensure log persistence
@@ -55,7 +54,6 @@ app.use('/api/ai', aiRoutes);
 app.use('/api/woo', wooCommerceRoutes);
 app.use('/api/mcp', mcpRoutes);
 app.use('/api/contact', contactRoutes);
-// // app.use('/api/blog', blogRoutes);
 
 // Root endpoint
 app.get('/', (req, res) => {
