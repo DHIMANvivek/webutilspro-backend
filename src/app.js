@@ -16,6 +16,7 @@ const aiRoutes = require('./routes/ai.routes');
 const healthRoutes = require('./routes/health.routes');
 const wooCommerceRoutes = require('./routes/woocommerce.routes');
 const mcpRoutes = require('./routes/mcp.routes');
+const contactRoutes = require('./routes/contact.routes');
 
 // Initialize Express app
 const app = express();
@@ -53,6 +54,7 @@ app.use('/api', healthRoutes);
 app.use('/api/ai', aiRoutes);
 app.use('/api/woo', wooCommerceRoutes);
 app.use('/api/mcp', mcpRoutes);
+app.use('/api/contact', contactRoutes);
 
 // Root endpoint
 app.get('/', (req, res) => {
@@ -79,6 +81,9 @@ app.get('/', (req, res) => {
                 tools: 'GET /api/mcp/tools',
                 executeTool: 'POST /api/mcp/execute-tool',
                 chat: 'POST /api/mcp/chat'
+            },
+            contact: {
+                submit: 'POST /api/contact'
             }
         }
     });
