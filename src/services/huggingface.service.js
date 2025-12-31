@@ -1,9 +1,7 @@
-const { HfInference } = require('@huggingface/inference');
+const axios = require('axios');
 
 const HF_API_KEY = process.env.HUGGINGFACE_API_KEY;
-const hf = new HfInference(HF_API_KEY, {
-    baseUrl: 'https://router.huggingface.co'
-});
+const HF_ROUTER_URL = 'https://router.huggingface.co';
 
 class HuggingFaceService {
     /**
@@ -13,20 +11,30 @@ class HuggingFaceService {
         try {
             const systemPrompt = "You are an expert software engineer. Given a code snippet and an error message, explain why the error is happening and provide clear steps to fix it. Keep your explanation concise and helpful.";
             const userPrompt = `Code context:\n${code}\n\nError message:\n${errorMessage}\n\nDetailed Explanation:`;
+            const prompt = `<s>[INST] ${systemPrompt}\n\n${userPrompt} [/INST]`;
 
-            const response = await hf.textGeneration({
-                model: 'mistralai/Mistral-7B-Instruct-v0.3',
-                inputs: `<s>[INST] ${systemPrompt}\n\n${userPrompt} [/INST]`,
-                parameters: {
-                    max_new_tokens: 500,
-                    temperature: 0.7,
+            const response = await axios.post(
+                `${HF_ROUTER_URL}/models/mistralai/Mistral-7B-Instruct-v0.3`,
+                {
+                    inputs: prompt,
+                    parameters: {
+                        max_new_tokens: 500,
+                        temperature: 0.7,
+                    }
+                },
+                {
+                    headers: {
+                        'Authorization': `Bearer ${HF_API_KEY}`,
+                        'Content-Type': 'application/json'
+                    },
+                    timeout: 30000
                 }
-            });
+            );
 
-            const generatedText = response.generated_text || 'AI was unable to generate a specific explanation for this error.';
+            const generatedText = response.data[0]?.generated_text || response.data.generated_text || 'AI was unable to generate a specific explanation.';
 
             return {
-                explanation: generatedText.trim(),
+                explanation: generatedText.replace(prompt, '').trim(),
                 model: 'mistralai/Mistral-7B-Instruct-v0.3'
             };
         } catch (error) {
@@ -86,17 +94,27 @@ class HuggingFaceService {
         try {
             const systemPrompt = "You are an expert prompt engineer. Transform the given user prompt into a more effective, clear, and detailed version that will get better results from AI models.";
             const userPrompt = `Original prompt: "${prompt}"\n\nOptimized prompt:`;
+            const input = `<s>[INST] ${systemPrompt}\n\n${userPrompt} [/INST]`;
 
-            const response = await hf.textGeneration({
-                model: 'mistralai/Mistral-7B-Instruct-v0.3',
-                inputs: `<s>[INST] ${systemPrompt}\n\n${userPrompt} [/INST]`,
-                parameters: {
-                    max_new_tokens: 500,
-                    temperature: 0.7,
+            const response = await axios.post(
+                `${HF_ROUTER_URL}/models/mistralai/Mistral-7B-Instruct-v0.3`,
+                {
+                    inputs: input,
+                    parameters: {
+                        max_new_tokens: 500,
+                        temperature: 0.7,
+                    }
+                },
+                {
+                    headers: {
+                        'Authorization': `Bearer ${HF_API_KEY}`,
+                        'Content-Type': 'application/json'
+                    },
+                    timeout: 30000
                 }
-            });
+            );
 
-            const optimizedText = (response.generated_text || prompt).trim();
+            const optimizedText = (response.data[0]?.generated_text || response.data.generated_text || prompt).replace(input, '').trim();
 
             return {
                 originalPrompt: prompt,
