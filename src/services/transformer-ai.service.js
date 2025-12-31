@@ -30,6 +30,10 @@ class TransformerAIService {
                 env.token = process.env.HUGGINGFACE_API_KEY;
             }
 
+            // Ensure remote access is allowed for direct hub fetching
+            env.allowLocalModels = true;
+            env.useBrowserCache = false;
+
             // Zero-shot classifier for intent classification
             this.classifier = await pipeline(
                 'zero-shot-classification',
@@ -45,7 +49,7 @@ class TransformerAIService {
             // Small generative model for summaries and explanations (Fallback)
             this.generator = await pipeline(
                 'text2text-generation',
-                'Xenova/LaMini-Flan-T5-78M'
+                'Xenova/LaMini-Flan-T5-77M'
             );
 
             this.isInitialized = true;

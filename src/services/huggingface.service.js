@@ -2,66 +2,85 @@ const axios = require('axios');
 const TransformerAIService = require('./transformer-ai.service');
 
 const HF_API_KEY = process.env.HUGGINGFACE_API_KEY;
-const HF_ROUTER_URL = 'https://router.huggingface.co/models';
-const HF_STANDARD_URL = 'https://api-inference.huggingface.co/models';
+
+// Domains to try in order of preference
+const HF_DOMAINS = [
+    'https://router.huggingface.co',
+    'https://api-inference.huggingface.co',
+    'https://huggingface.co/api/inference-proxy' // Some firewalls only allow main domain
+];
 
 class HuggingFaceService {
     /**
-     * Helper to call AI with failover logic (Router -> Standard -> Local)
+     * Helper to call AI with aggressive failover (Router -> Legacy -> Proxy -> Local)
      */
     async callAI(payload, isChatFormat = false) {
-        // Prepare prompt format for Mistral
-        const mistralPrompt = isChatFormat ?
-            `<s>[INST] ${payload.messages[0].content}\n\n${payload.messages[1].content} [/INST]` :
-            payload.inputs;
+        let lastError = null;
 
-        const requestPayload = {
-            inputs: mistralPrompt,
-            parameters: {
-                max_new_tokens: payload.max_tokens || 500,
-                temperature: payload.temperature || 0.7
-            }
-        };
+        for (const baseUrl of HF_DOMAINS) {
+            try {
+                console.log(`🤖 Attempting AI call via ${baseUrl}...`);
 
-        // 1. Try Router first (Modern)
-        try {
-            console.log('🤖 Attempting AI call via Router...');
-            const response = await axios.post(
-                `${HF_ROUTER_URL}/mistralai/Mistral-7B-Instruct-v0.3`,
-                requestPayload,
-                {
-                    headers: { 'Authorization': `Bearer ${HF_API_KEY}`, 'Content-Type': 'application/json' },
-                    timeout: 20000
-                }
-            );
+                // Construct URL based on endpoint type
+                let url;
+                let data;
 
-            const text = response.data[0]?.generated_text || response.data.generated_text;
-            return (text || '').replace(mistralPrompt, '').trim();
-        } catch (error) {
-            const errorMsg = error.response?.data?.error || error.message || '';
-            console.warn(`⚠️ Router attempt failed: ${errorMsg}`);
+                if (baseUrl.includes('/v1')) {
+                    // OpenAI-style chat completions (if supported by domain)
+                    url = `${baseUrl}/chat/completions`;
+                    data = {
+                        model: 'mistralai/Mistral-7B-Instruct-v0.3',
+                        messages: payload.messages,
+                        max_tokens: payload.max_tokens || 500,
+                        temperature: payload.temperature || 0.7
+                    };
+                } else {
+                    // Standard Model API
+                    url = `${baseUrl}/models/mistralai/Mistral-7B-Instruct-v0.3`;
+                    const mistralPrompt = isChatFormat ?
+                        `<s>[INST] ${payload.messages[0].content}\n\n${payload.messages[1].content} [/INST]` :
+                        payload.inputs;
 
-            // 2. Fallback to Standard Endpoint (using direct model URL to avoid 410)
-            if (error.code === 'ENOTFOUND' || errorMsg.includes('no longer supported') || error.response?.status === 404) {
-                try {
-                    console.log('🔄 Routing failed. Falling back to Standard API Model endpoint...');
-                    const standardResponse = await axios.post(
-                        `${HF_STANDARD_URL}/mistralai/Mistral-7B-Instruct-v0.3`,
-                        requestPayload,
-                        {
-                            headers: { 'Authorization': `Bearer ${HF_API_KEY}`, 'Content-Type': 'application/json' },
-                            timeout: 30000
+                    data = {
+                        inputs: mistralPrompt,
+                        parameters: {
+                            max_new_tokens: payload.max_tokens || 500,
+                            temperature: payload.temperature || 0.7,
+                            return_full_text: false
                         }
-                    );
-                    const text = standardResponse.data[0]?.generated_text || standardResponse.data.generated_text;
-                    return (text || '').replace(mistralPrompt, '').trim();
-                } catch (stdError) {
-                    console.error('❌ Standard API also failed:', stdError.response?.data || stdError.message);
-                    throw stdError;
+                    };
                 }
+
+                const response = await axios.post(url, data, {
+                    headers: { 'Authorization': `Bearer ${HF_API_KEY}`, 'Content-Type': 'application/json' },
+                    timeout: 25000
+                });
+
+                // Extract response based on format
+                if (response.data.choices) {
+                    return response.data.choices[0].message.content;
+                } else {
+                    const text = response.data[0]?.generated_text || response.data.generated_text || '';
+                    // Clean up prompt if it was returned
+                    const prompt = data.inputs || '';
+                    return text.replace(prompt, '').trim();
+                }
+
+            } catch (error) {
+                lastError = error;
+                const errorMsg = error.response?.data?.error || error.message || '';
+                console.warn(`⚠️ Attempt on ${baseUrl} failed: ${errorMsg}`);
+
+                // If it's a 401/403, no point in retrying other domains with same key
+                if (error.response?.status === 401 || error.response?.status === 403) {
+                    throw error;
+                }
+
+                // Continue to next domain for DNS or "Gone" errors
             }
-            throw error;
         }
+
+        throw lastError || new Error('All remote AI endpoints failed');
     }
 
     /**
@@ -86,14 +105,24 @@ class HuggingFaceService {
                 model: 'mistralai/Mistral-7B-Instruct-v0.3'
             };
         } catch (error) {
-            console.error('HF Error Explainer remote failure, trying local transformer...');
+            console.error('HF Remote AI failed, initiating local transformer fallback...');
 
-            // 3. Last resort: Local Transformer
-            const localAnalysis = await TransformerAIService.explainErrorLocally(code, errorMessage);
+            try {
+                const localAnalysis = await TransformerAIService.explainErrorLocally(code, errorMessage);
+                if (localAnalysis) {
+                    return {
+                        explanation: localAnalysis,
+                        model: 'local-transformer',
+                        isFallback: true
+                    };
+                }
+            } catch (localError) {
+                console.error('Local transformer also failed:', localError.message);
+            }
 
             return {
-                explanation: localAnalysis || this.analyzeError(code, errorMessage),
-                model: localAnalysis ? 'local-transformer' : 'rule-based',
+                explanation: this.analyzeError(code, errorMessage),
+                model: 'rule-based',
                 isFallback: true
             };
         }
@@ -123,26 +152,38 @@ class HuggingFaceService {
                 model: 'mistralai/Mistral-7B-Instruct-v0.3'
             };
         } catch (error) {
-            console.error('HF Prompt Optimizer remote failure, trying local transformer...');
+            console.error('HF Remote AI failed, initiating local transformer fallback...');
 
-            // 3. Last resort: Local Transformer
-            const localOptimized = await TransformerAIService.optimizePromptLocally(prompt);
+            try {
+                const localOptimized = await TransformerAIService.optimizePromptLocally(prompt);
+                if (localOptimized) {
+                    return {
+                        originalPrompt: prompt,
+                        optimizedPrompt: localOptimized,
+                        improvements: [{ category: 'AI', explanation: 'Local transformer enhancement' }],
+                        model: 'local-transformer',
+                        isFallback: true
+                    };
+                }
+            } catch (localError) {
+                console.error('Local transformer also failed:', localError.message);
+            }
 
             return {
                 originalPrompt: prompt,
-                optimizedPrompt: localOptimized || this.createBetterPrompt(prompt),
-                improvements: [{ category: 'Structure', explanation: localOptimized ? 'AI-powered local enhancement' : 'Standard structural optimization' }],
-                model: localOptimized ? 'local-transformer' : 'rule-based',
+                optimizedPrompt: this.createBetterPrompt(prompt),
+                improvements: [{ category: 'Structure', explanation: 'Rule-based formatting' }],
+                model: 'rule-based',
                 isFallback: true
             };
         }
     }
 
     /**
-     * Legacy rule-based analysis (Safety net for the safety net)
+     * Legacy rule-based analysis (Final safety net)
      */
     analyzeError(code, errorMessage) {
-        const errorLower = errorMessage.toLowerCase();
+        const errorLower = (errorMessage || '').toLowerCase();
         if (errorLower.includes('undefined') || errorLower.includes('is not defined')) {
             return `Variable or function not defined. Check your declarations and for any typos.`;
         }
@@ -152,7 +193,7 @@ class HuggingFaceService {
         if (errorLower.includes('syntax')) {
             return `Syntax error. Check for missing brackets, quotes, or semicolons.`;
         }
-        return `An error occurred. Review the line number mentioned and check for recent changes.`;
+        return `An error occurred. Review the line number mentioned and check for recent changes. Trace values using console.log() if possible.`;
     }
 
     createBetterPrompt(originalPrompt) {
