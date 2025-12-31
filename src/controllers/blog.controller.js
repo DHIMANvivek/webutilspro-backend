@@ -1,6 +1,14 @@
 const BlogPost = require('../models/BlogPost');
 const hfService = require('../services/huggingface.service');
-const slugify = require('slugify');
+// const slugify = require('slugify');
+function manualSlugify(text) {
+    return text.toString().toLowerCase()
+        .replace(/\s+/g, '-')           // Replace spaces with -
+        .replace(/[^\w\-]+/g, '')       // Remove all non-word chars
+        .replace(/\-\-+/g, '-')         // Replace multiple - with single -
+        .replace(/^-+/, '')             // Trim - from start of text
+        .replace(/-+$/, '');            // Trim - from end of text
+}
 
 // List of tools for AI to write about
 const TOOLS_LIST = [
@@ -82,7 +90,7 @@ exports.generatePost = async (req, res) => {
             };
         }
 
-        const slug = slugify(postData.title, { lower: true, strict: true }) + '-' + Math.floor(Math.random() * 1000);
+        const slug = manualSlugify(postData.title) + '-' + Math.floor(Math.random() * 1000);
 
         const newPost = new BlogPost({
             ...postData,
