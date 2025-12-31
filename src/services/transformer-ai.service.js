@@ -23,7 +23,12 @@ class TransformerAIService {
             console.log('[Transformer AI] Initializing models...');
 
             // Dynamically import the ES module
-            const { pipeline } = await import('@xenova/transformers');
+            const { pipeline, env } = await import('@xenova/transformers');
+
+            // Set token for authenticated access to HF Hub
+            if (process.env.HUGGINGFACE_API_KEY) {
+                env.token = process.env.HUGGINGFACE_API_KEY;
+            }
 
             // Zero-shot classifier for intent classification
             this.classifier = await pipeline(

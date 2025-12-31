@@ -3,23 +3,32 @@ const TransformerAIService = require('./transformer-ai.service');
 
 const HF_API_KEY = process.env.HUGGINGFACE_API_KEY;
 const HF_ROUTER_URL = 'https://router.huggingface.co/models';
-const HF_STANDARD_URL = 'https://api-inference.huggingface.co/v1/chat/completions';
+const HF_STANDARD_URL = 'https://api-inference.huggingface.co/models';
 
 class HuggingFaceService {
     /**
      * Helper to call AI with failover logic (Router -> Standard -> Local)
      */
     async callAI(payload, isChatFormat = false) {
+        // Prepare prompt format for Mistral
+        const mistralPrompt = isChatFormat ?
+            `<s>[INST] ${payload.messages[0].content}\n\n${payload.messages[1].content} [/INST]` :
+            payload.inputs;
+
+        const requestPayload = {
+            inputs: mistralPrompt,
+            parameters: {
+                max_new_tokens: payload.max_tokens || 500,
+                temperature: payload.temperature || 0.7
+            }
+        };
+
         // 1. Try Router first (Modern)
         try {
             console.log('🤖 Attempting AI call via Router...');
-            const routerPayload = isChatFormat ?
-                { inputs: `<s>[INST] ${payload.messages[0].content}\n\n${payload.messages[1].content} [/INST]`, parameters: { max_new_tokens: payload.max_tokens, temperature: payload.temperature } } :
-                payload;
-
             const response = await axios.post(
                 `${HF_ROUTER_URL}/mistralai/Mistral-7B-Instruct-v0.3`,
-                routerPayload,
+                requestPayload,
                 {
                     headers: { 'Authorization': `Bearer ${HF_API_KEY}`, 'Content-Type': 'application/json' },
                     timeout: 20000
@@ -27,32 +36,28 @@ class HuggingFaceService {
             );
 
             const text = response.data[0]?.generated_text || response.data.generated_text;
-            return text.replace(routerPayload.inputs, '').trim();
+            return (text || '').replace(mistralPrompt, '').trim();
         } catch (error) {
             const errorMsg = error.response?.data?.error || error.message || '';
             console.warn(`⚠️ Router attempt failed: ${errorMsg}`);
 
-            // 2. If Router fails (DNS or not supported), try Standard Endpoint
+            // 2. Fallback to Standard Endpoint (using direct model URL to avoid 410)
             if (error.code === 'ENOTFOUND' || errorMsg.includes('no longer supported') || error.response?.status === 404) {
                 try {
-                    console.log('🔄 Routing failed. Falling back to Standard API...');
+                    console.log('🔄 Routing failed. Falling back to Standard API Model endpoint...');
                     const standardResponse = await axios.post(
-                        HF_STANDARD_URL,
-                        {
-                            model: 'mistralai/Mistral-7B-Instruct-v0.3',
-                            messages: payload.messages,
-                            max_tokens: payload.max_tokens,
-                            temperature: payload.temperature
-                        },
+                        `${HF_STANDARD_URL}/mistralai/Mistral-7B-Instruct-v0.3`,
+                        requestPayload,
                         {
                             headers: { 'Authorization': `Bearer ${HF_API_KEY}`, 'Content-Type': 'application/json' },
                             timeout: 30000
                         }
                     );
-                    return standardResponse.data.choices?.[0]?.message?.content || '';
+                    const text = standardResponse.data[0]?.generated_text || standardResponse.data.generated_text;
+                    return (text || '').replace(mistralPrompt, '').trim();
                 } catch (stdError) {
-                    console.error('❌ Standard API also failed:', stdError.message);
-                    throw stdError; // Let the local fallback handle it in the parent methods
+                    console.error('❌ Standard API also failed:', stdError.response?.data || stdError.message);
+                    throw stdError;
                 }
             }
             throw error;
