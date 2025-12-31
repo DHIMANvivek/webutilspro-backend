@@ -5,14 +5,14 @@ const { CallToolRequestSchema, ListToolsRequestSchema } = require('@modelcontext
 
 /**
  * Custom Time MCP Server
- * Provides current time and timezone information
+ * Provides current time and timezone information, with focus on UTC and IST.
  */
 class TimeServer {
     constructor() {
         this.server = new Server(
             {
                 name: 'internal-time-server',
-                version: '1.0.0',
+                version: '1.1.0', // Version bump
             },
             {
                 capabilities: {
@@ -38,50 +38,69 @@ class TimeServer {
                             properties: {
                                 timezone: {
                                     type: 'string',
-                                    description: 'The IANA timezone identifier (e.g., "America/New_York", "UTC", "Europe/London")',
+                                    description: 'IANA timezone identifier (e.g., "Asia/Kolkata" for IST, "UTC", "America/New_York")',
                                 },
                             },
                         },
                     },
+                    {
+                        name: 'get_ist_time',
+                        description: 'Get the current time in Indian Standard Time (IST)',
+                        inputSchema: { type: 'object', properties: {} },
+                    },
+                    {
+                        name: 'get_time_summary',
+                        description: 'Get a summary showing both UTC and IST current times',
+                        inputSchema: { type: 'object', properties: {} },
+                    }
                 ],
             };
         });
 
         // Call Tool
         this.server.setRequestHandler(CallToolRequestSchema, async (request) => {
-            if (request.params.name === 'get_current_time') {
-                const timezone = request.params.arguments?.timezone || 'UTC';
-                try {
-                    const now = new Date();
-                    const timeString = now.toLocaleString('en-US', { timeZone: timezone });
-                    const isoString = now.toISOString();
+            const { name, arguments: args } = request.params;
 
-                    return {
-                        content: [
-                            {
-                                type: 'text',
-                                text: JSON.stringify({
-                                    timezone,
-                                    time: timeString,
-                                    iso: isoString,
-                                    timestamp: now.getTime()
-                                }, null, 2),
-                            },
-                        ],
-                    };
-                } catch (error) {
-                    return {
-                        content: [
-                            {
-                                type: 'text',
-                                text: `Error getting time for timezone ${timezone}: ${error.message}`,
-                            },
-                        ],
-                        isError: true,
-                    };
+            const formatTime = (tz) => {
+                const now = new Date();
+                return {
+                    timezone: tz,
+                    formatted: now.toLocaleString('en-IN', {
+                        timeZone: tz,
+                        dateStyle: 'full',
+                        timeStyle: 'medium'
+                    }),
+                    iso: now.toISOString(),
+                    timestamp: now.getTime()
+                };
+            };
+
+            try {
+                if (name === 'get_current_time') {
+                    const timezone = args?.timezone || 'UTC';
+                    const data = formatTime(timezone);
+                    return { content: [{ type: 'text', text: `Current time in ${timezone}:\n${data.formatted}` }] };
                 }
+
+                if (name === 'get_ist_time') {
+                    const data = formatTime('Asia/Kolkata');
+                    return { content: [{ type: 'text', text: `🇮🇳 IST (Indian Standard Time):\n${data.formatted}` }] };
+                }
+
+                if (name === 'get_time_summary') {
+                    const utc = formatTime('UTC');
+                    const ist = formatTime('Asia/Kolkata');
+                    const text = `🕒 **Time Summary**\n\n🌐 **UTC:** ${utc.formatted}\n🇮🇳 **IST:** ${ist.formatted}`;
+                    return { content: [{ type: 'text', text }] };
+                }
+
+                throw new Error(`Unknown tool: ${name}`);
+            } catch (error) {
+                return {
+                    content: [{ type: 'text', text: `Error: ${error.message}` }],
+                    isError: true,
+                };
             }
-            throw new Error(`Unknown tool: ${request.params.name}`);
         });
     }
 
