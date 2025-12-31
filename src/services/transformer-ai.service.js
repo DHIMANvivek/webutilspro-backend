@@ -133,7 +133,11 @@ class TransformerAIService {
             console.log('🤖 [Transformer AI] Generating local explanation...');
             const result = await generator(prompt, {
                 max_new_tokens: 200,
-                temperature: 0.7
+                temperature: 0.7,
+                do_sample: true,
+                repetition_penalty: 1.2,
+                top_p: 0.9,
+                top_k: 40
             });
 
             return result[0].generated_text;
@@ -154,7 +158,11 @@ class TransformerAIService {
             console.log('🤖 [Transformer AI] Generating local optimization...');
             const result = await generator(input, {
                 max_new_tokens: 250,
-                temperature: 0.7
+                temperature: 0.7,
+                do_sample: true,
+                repetition_penalty: 1.2,
+                top_p: 0.9,
+                top_k: 40
             });
 
             return result[0].generated_text;
