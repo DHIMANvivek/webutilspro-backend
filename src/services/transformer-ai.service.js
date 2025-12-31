@@ -167,6 +167,7 @@ class TransformerAIService {
         const schema = tool.inputSchema || {};
         const properties = schema.properties || {};
         const requiredArgs = schema.required || [];
+        const lowerMessage = message.toLowerCase().trim();
 
         const allNumbers = (message.match(/\d+(\.\d+)?/g) || []).map(n => ({ val: n, used: false }));
         const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
