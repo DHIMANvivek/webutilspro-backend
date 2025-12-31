@@ -6,26 +6,6 @@
 module.exports = {
     presets: [
         {
-            id: 'filesystem-server',
-            name: 'Filesystem Server',
-            description: 'Browse, read, and search files on your system',
-            command: 'npx',
-            args: ['-y', '@modelcontextprotocol/server-filesystem', '/tmp'],
-            env: {},
-            requiresAuth: false,
-            category: 'files',
-            tags: ['files', 'filesystem', 'read', 'free', 'no-setup'],
-            icon: '📁',
-            features: [
-                'Read files',
-                'List directories',
-                'Search files',
-                'Safe file access',
-                'Configurable root path'
-            ],
-            note: 'Default path: /tmp - you can change this to any directory'
-        },
-        {
             id: 'time-server',
             name: 'Time Server',
             description: 'Get current time and timezone information (Local)',
@@ -41,6 +21,41 @@ module.exports = {
                 'Timezone conversion',
                 'Date formatting',
                 'Zero dependencies'
+            ]
+        },
+        {
+            id: 'weather-server',
+            name: 'Weather Server',
+            description: 'Real-time weather data and forecasts',
+            command: 'npx',
+            args: ['-y', '@dangahagan/weather-mcp@latest'],
+            env: {},
+            requiresAuth: false,
+            category: 'Information',
+            tags: ['Weather', 'Real-time'],
+            icon: '🌤️',
+            features: ['Current Weather', 'Forecasts', 'Location Search']
+        },
+        {
+            id: 'woocommerce-server',
+            name: 'WooCommerce Manager',
+            description: 'Manage products and orders (Local)',
+            command: 'node',
+            args: ['src/custom-mcp-servers/woocommerce-server.js'],
+            env: {
+                'WOO_URL': '',
+                'WOO_KEY': '',
+                'WOO_SECRET': ''
+            },
+            requiresAuth: true,
+            category: 'E-commerce',
+            tags: ['WooCommerce', 'Store', 'Products', 'Orders', 'Local'],
+            icon: '🛒',
+            features: [
+                'View products',
+                'Update inventory',
+                'Manage orders',
+                'Store analytics'
             ]
         }
     ]
