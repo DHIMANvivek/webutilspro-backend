@@ -142,6 +142,19 @@ class TransformerAIService {
 
     matchToolsByHeuristics(message, availableTools) {
         const lowerMsg = message.toLowerCase().trim();
+
+        // Time heuristics (Public Server support)
+        if (lowerMsg === 'current time' || lowerMsg === 'time' || lowerMsg === 'now') {
+            const tool = availableTools.find(t => t.name === 'current_time');
+            if (tool) return tool;
+        }
+
+        // Custom/IST heuristics
+        if (lowerMsg.includes('ist') || lowerMsg.includes('india time')) {
+            const tool = availableTools.find(t => t.name === 'get_ist_time' || t.name === 'current_time');
+            if (tool) return tool;
+        }
+
         if (/^(search|find|look up|where|what|how)/i.test(lowerMsg)) {
             const searchTool = availableTools.find(t => t.name.includes('search') || t.name.includes('google') || t.name.includes('location'));
             if (searchTool) return searchTool;
@@ -172,9 +185,24 @@ class TransformerAIService {
                     if (numObj) numObj.used = true;
                 }
             }
-            // String extraction (Crucial for queries)
+            // String extraction (Crucial for queries and timezones)
             else if (argType === 'string' || !argType) {
-                if (argName === 'query' || argName.includes('query') || argName.includes('search') || argName === 'location') {
+                if (argName === 'timezone' || argName === 'tz') {
+                    if (lowerMessage.includes('ist') || lowerMessage.includes('india')) {
+                        toolArguments[argName] = 'Asia/Kolkata';
+                    } else if (lowerMessage.includes('utc')) {
+                        toolArguments[argName] = 'UTC';
+                    } else if (lowerMessage === 'current time' || lowerMessage === 'time') {
+                        // Default to local/IST for general "time" requests if not specified
+                        toolArguments[argName] = 'Asia/Kolkata';
+                    } else {
+                        // Extract probable city/region names
+                        const parts = message.split(/\s+/);
+                        const probableTz = parts.find(p => p.length > 3 && !['time', 'what', 'is', 'the', 'get', 'current'].includes(p.toLowerCase()));
+                        if (probableTz) toolArguments[argName] = probableTz;
+                    }
+                }
+                else if (argName === 'query' || argName.includes('query') || argName.includes('search') || argName === 'location') {
                     // Logic to extract relevant text after the command
                     let query = message.replace(/^(search for|find|look up|where is|what is|get|show|think about|tell me)\s+/i, '');
                     query = query.replace(/^the\s+/i, '').trim();

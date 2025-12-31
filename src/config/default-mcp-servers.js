@@ -7,20 +7,19 @@ module.exports = {
     presets: [
         {
             id: 'time-server',
-            name: 'Time Server',
-            description: 'Get current time and timezone information (Local)',
-            command: 'node',
-            args: ['src/custom-mcp-servers/time-server.js'],
+            name: 'Public Time Server',
+            description: 'Standardized global time and timezone tool',
+            command: 'npx',
+            args: ['-y', '@mcpcentral/mcp-time'],
             env: {},
             requiresAuth: false,
             category: 'utility',
-            tags: ['time', 'date', 'timezone', 'free', 'no-setup', 'local'],
-            icon: '⏰',
+            tags: ['time', 'global', 'mcpcentral', 'standard'],
+            icon: '🌍',
             features: [
-                'Current time',
-                'Timezone conversion',
-                'Date formatting',
-                'Zero dependencies'
+                'Global timezones',
+                'Precise UTC matching',
+                'Cross-platform support'
             ]
         },
         {
