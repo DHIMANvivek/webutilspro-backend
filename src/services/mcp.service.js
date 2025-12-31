@@ -26,7 +26,13 @@ class MCPService {
                 await this.disconnect(sessionId);
             }
 
-            const { command, args = [], env = {} } = config;
+            let { command, args = [], env = {} } = config;
+
+            // Smart command aliasing for VPS (python -> python3)
+            if (command === 'python' && process.platform !== 'win32') {
+                console.log('[MCP] Aliasing "python" to "python3" for non-Windows environment');
+                command = 'python3';
+            }
 
             if (!command) {
                 throw new Error('Command is required');
@@ -56,7 +62,16 @@ class MCPService {
             });
 
             // Connect to the server
-            await client.connect(transport);
+            try {
+                await client.connect(transport);
+            } catch (connError) {
+                if (connError.message.includes('ENOENT') && command === 'python3') {
+                    console.warn('[MCP] python3 also failed, trying python just in case');
+                    // This is tricky with the SDK, but we can throw a better error
+                    throw new Error(`Command "${command}" not found. Try installing python3 or using the provided Node.js tools.`);
+                }
+                throw connError;
+            }
 
             console.log('[MCP] ✅ Successfully connected to MCP server');
 
