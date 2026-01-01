@@ -18,8 +18,56 @@ const wooCommerceRoutes = require('./routes/woocommerce.routes');
 const mcpRoutes = require('./routes/mcp.routes');
 const contactRoutes = require('./routes/contact.routes');
 
+const http = require('http');
+const socketIo = require('socket.io');
+
 // Initialize Express app
 const app = express();
+const server = http.createServer(app);
+
+// Initialize Socket.io
+const io = socketIo(server, {
+    cors: {
+        origin: ALLOWED_ORIGINS,
+        methods: ["GET", "POST"],
+        credentials: true
+    }
+});
+
+// Socket.io connection handling
+io.on('connection', (socket) => {
+    console.log('New client connected:', socket.id);
+
+    socket.on('join-room', (roomId) => {
+        socket.join(roomId);
+        console.log(`Socket ${socket.id} joined room ${roomId}`);
+    });
+
+    socket.on('drawing', (data) => {
+        // Broadcast drawing data to everyone in the room except the sender
+        socket.to(data.roomId).emit('drawing', data);
+    });
+
+    socket.on('draw-image', (data) => {
+        socket.to(data.roomId).emit('draw-image', data);
+    });
+
+    socket.on('draw-text', (data) => {
+        socket.to(data.roomId).emit('draw-text', data);
+    });
+
+    socket.on('typing', (data) => {
+        socket.to(data.roomId).emit('typing', data);
+    });
+
+    socket.on('clear-canvas', (roomId) => {
+        io.to(roomId).emit('clear-canvas');
+    });
+
+    socket.on('disconnect', () => {
+        console.log('Client disconnected:', socket.id);
+    });
+});
 
 // Connect to MongoDB
 if (!process.env.MONGODB_URI) {
@@ -100,7 +148,7 @@ app.use((req, res) => {
 app.use(errorHandler);
 
 // Start server
-app.listen(PORT, () => {
+server.listen(PORT, () => {
     console.log(`
 🚀 WebUtilsPro API Server Started!
 📡 Port: ${PORT}
@@ -108,6 +156,7 @@ app.listen(PORT, () => {
 📊 Health: http://localhost:${PORT}/api/health
 📈 Stats: http://localhost:${PORT}/api/stats
 🛒 WooCommerce: http://localhost:${PORT}/api/woo/status
+🎨 Socket.io: Enabled
     `);
 });
 
