@@ -79,6 +79,7 @@ if (!process.env.MONGODB_URI) {
 }
 
 // Security & Middleware
+app.set('trust proxy', 1); // Trust first proxy (Nginx)
 app.use(helmet());
 app.use(cors({
     origin: ALLOWED_ORIGINS,
