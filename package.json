@@ -33,6 +33,7 @@
         "helmet": "^7.1.0",
         "mongoose": "^8.0.0",
         "morgan": "^1.10.0",
+        "rss-parser": "^3.13.0",
         "socket.io": "^4.8.3",
         "woocommerce-api": "^1.5.0"
     },

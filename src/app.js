@@ -17,6 +17,8 @@ const healthRoutes = require('./routes/health.routes');
 const wooCommerceRoutes = require('./routes/woocommerce.routes');
 const mcpRoutes = require('./routes/mcp.routes');
 const contactRoutes = require('./routes/contact.routes');
+const blogRoutes = require('./routes/blog.routes'); // [NEW]
+const blogGenerator = require('./services/blog-generator.service'); // [NEW] Auto-blogger
 
 const http = require('http');
 const socketIo = require('socket.io');
@@ -24,6 +26,16 @@ const socketIo = require('socket.io');
 // Initialize Express app
 const app = express();
 const server = http.createServer(app);
+
+// Start Auto-Blogging Scheduler (Run immediately then every 4 hours)
+// Delay slightly to allow DB connection
+setTimeout(() => {
+    blogGenerator.processNewArticles();
+}, 10000);
+
+setInterval(() => {
+    blogGenerator.processNewArticles();
+}, 4 * 60 * 60 * 1000); // 4 hours
 
 // Initialize Socket.io
 const io = socketIo(server, {
@@ -103,6 +115,7 @@ app.use('/api/ai', aiRoutes);
 app.use('/api/woo', wooCommerceRoutes);
 app.use('/api/mcp', mcpRoutes);
 app.use('/api/contact', contactRoutes);
+app.use('/api/blog', blogRoutes); // [NEW]
 
 // Root endpoint
 app.get('/', (req, res) => {
