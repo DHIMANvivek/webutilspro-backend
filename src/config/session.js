@@ -1,21 +1,20 @@
-const session = require('express-session');
-//const MongoStore = require('connect-mongo');
+const MongoStore = require('connect-mongo').default;
 
 /**
  * Session configuration
- * Currently using memory store (sessions lost on restart)
- * TODO: Switch to MongoStore after fixing import issue
+ * Configured to use MongoStore to prevent memory leaks in production
  */
 const sessionConfig = {
     secret: process.env.SESSION_SECRET || 'your-secret-key-change-this',
     resave: false,
-    saveUninitialized: true, // Changed to true to ensure session is created immediately
-    // Temporarily using default MemoryStore
-    // store: MongoStore.create({
-    //     mongoUrl: process.env.MONGODB_URI,
-    //     dbName: process.env.DB_NAME || 'webutilspro',
-    //     collectionName: 'sessions',
-    // }),
+    saveUninitialized: false, // Changed to false for better compliance and storage optimization
+    store: MongoStore.create({
+        mongoUrl: process.env.MONGODB_URI, // Uses the exact same URI as the main DB connection
+        dbName: process.env.DB_NAME || 'webutilspro',
+        collectionName: 'sessions', // Stores sessions in a separate collection
+        ttl: parseInt(process.env.SESSION_MAX_AGE) / 1000 || 14 * 24 * 60 * 60, // 14 days default
+        autoRemove: 'native' // Uses MongoDB's TTL index to auto-remove expired sessions
+    }),
     cookie: {
         secure: process.env.USE_SECURE_COOKIES === 'true', // Default to false for HTTP VPS support
         httpOnly: true,
