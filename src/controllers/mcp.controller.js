@@ -38,6 +38,10 @@ exports.connect = async (req, res) => {
             env: env || {}
         });
 
+        // Store session marker to trigger Set-Cookie (required when saveUninitialized: false)
+        req.session.mcpConnected = true;
+        req.session.lastActivity = new Date().toISOString();
+
         // Explicitly save session to ensure it persists before responding
         await new Promise((resolve) => {
             req.session.save((err) => {
