@@ -16,17 +16,27 @@ const sessionConfig = {
         autoRemove: 'native' // Uses MongoDB's TTL index to auto-remove expired sessions
     }),
     cookie: {
-        // Shared domain removed to allow direct cross-site requests (host-only cookie)
+        // Shared domain removed/commented out to allow direct cross-site requests (host-only cookie)
         // domain: process.env.SESSION_DOMAIN || '.webutilspro.com',
 
-        // We are confirmed running on HTTPS, so we MUST use Secure=true
-        secure: true,
+        // CONDITIONAL SECURE:
+        // If SESSION_COOKIE_SECURE is set, use it.
+        // Otherwise, true if production, false if development.
+        secure: process.env.SESSION_COOKIE_SECURE !== undefined
+            ? process.env.SESSION_COOKIE_SECURE === 'true'
+            : process.env.NODE_ENV === 'production',
 
         httpOnly: process.env.SESSION_COOKIE_HTTPONLY !== 'false',
         maxAge: parseInt(process.env.SESSION_MAX_AGE) || 1800000,
 
-        // None + Secure is the gold standard for availability on HTTPS
-        sameSite: 'none'
+        // CONDITIONAL SAMESITE:
+        // If COOKIE_SAME_SITE is set, use it.
+        // If Secure is true -> use 'none' (for cross-site)
+        // If Secure is false (localhost) -> MUST use 'lax' (browsers reject 'none' without secure)
+        get sameSite() {
+            if (process.env.COOKIE_SAME_SITE) return process.env.COOKIE_SAME_SITE;
+            return this.secure ? 'none' : 'lax';
+        }
     },
     // New name to break any stuck cache/state
     name: 'webutilspro_v2.sid',
