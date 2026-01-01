@@ -16,21 +16,20 @@ const sessionConfig = {
         autoRemove: 'native' // Uses MongoDB's TTL index to auto-remove expired sessions
     }),
     cookie: {
-        // Set domain to allow sharing between api.webutilspro.com and www.webutilspro.com
+        // Shared domain for all subdomains
         domain: process.env.SESSION_DOMAIN || '.webutilspro.com',
 
-        // Revert to secure by default for production (HTTPS)
-        secure: process.env.SESSION_COOKIE_SECURE !== undefined
-            ? process.env.SESSION_COOKIE_SECURE === 'true'
-            : (process.env.NODE_ENV === 'production'),
+        // We are confirmed running on HTTPS, so we MUST use Secure=true
+        secure: true,
 
-        httpOnly: process.env.SESSION_COOKIE_HTTPONLY !== 'false', // Default to true
+        httpOnly: process.env.SESSION_COOKIE_HTTPONLY !== 'false',
         maxAge: parseInt(process.env.SESSION_MAX_AGE) || 1800000,
 
-        // With shared domain, we can use Lax which is more robust than None
-        sameSite: 'lax'
+        // None + Secure is the gold standard for availability on HTTPS
+        sameSite: 'none'
     },
-    name: 'webutilspro.sid',
+    // New name to break any stuck cache/state
+    name: 'webutilspro_v2.sid',
     rolling: true,
     proxy: true // Enable proxy Trust for secure cookies
 };
