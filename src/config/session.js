@@ -21,7 +21,7 @@ const sessionConfig = {
 
         // CONDITIONAL SECURE:
         // If SESSION_COOKIE_SECURE is set, use it.
-        // Otherwise, true if production, false if development.
+        // true if production, false if development.
         secure: process.env.SESSION_COOKIE_SECURE !== undefined
             ? process.env.SESSION_COOKIE_SECURE === 'true'
             : process.env.NODE_ENV === 'production',
