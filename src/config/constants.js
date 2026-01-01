@@ -13,11 +13,12 @@ module.exports = {
     CACHE_TTL: parseInt(process.env.CACHE_TTL) || 3600,
 
     // CORS
-    ALLOWED_ORIGINS: process.env.ALLOWED_ORIGINS?.split(',') || [
+    // CORS - Robust handling: Merge env with critical defaults to avoid missing www/api
+    ALLOWED_ORIGINS: [
+        ...(process.env.ALLOWED_ORIGINS?.split(',') || []),
         'http://localhost:3000',
-        'http://localhost:3001',
-        'http://localhost:3002',
         'https://webutilspro.com',
-        'https://www.webutilspro.com'
-    ]
+        'https://www.webutilspro.com',
+        'https://api.webutilspro.com'
+    ].filter((v, i, a) => a.indexOf(v) === i) // Dedupe
 };
