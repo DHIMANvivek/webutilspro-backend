@@ -9,7 +9,7 @@ module.exports = {
         MAX_REQUESTS: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS) || 30
     },
 
-    // Cache
+    // Caches
     CACHE_TTL: parseInt(process.env.CACHE_TTL) || 3600,
 
     // CORS
