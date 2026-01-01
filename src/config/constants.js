@@ -22,3 +22,5 @@ module.exports = {
         'https://api.webutilspro.com'
     ].filter((v, i, a) => a.indexOf(v) === i) // Dedupe
 };
+
+// cool
