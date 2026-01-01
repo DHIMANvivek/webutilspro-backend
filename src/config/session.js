@@ -16,13 +16,14 @@ const sessionConfig = {
         autoRemove: 'native' // Uses MongoDB's TTL index to auto-remove expired sessions
     }),
     cookie: {
-        secure: process.env.USE_SECURE_COOKIES === 'true', // Default to false for HTTP VPS support
+        secure: process.env.NODE_ENV === 'production' || process.env.USE_SECURE_COOKIES === 'true', // Production needs secure cookies
         httpOnly: true,
         maxAge: parseInt(process.env.SESSION_MAX_AGE) || 1800000,
-        sameSite: process.env.COOKIE_SAME_SITE || 'lax' // Default to lax for cross-origin dev/prod mismatch
+        sameSite: process.env.COOKIE_SAME_SITE || (process.env.NODE_ENV === 'production' ? 'none' : 'lax') // None required for cross-site
     },
     name: 'webutilspro.sid',
-    rolling: true
+    rolling: true,
+    proxy: true // Enable proxy Trust for secure cookies
 };
 
 module.exports = sessionConfig;
