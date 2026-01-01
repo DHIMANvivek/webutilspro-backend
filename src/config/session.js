@@ -16,22 +16,19 @@ const sessionConfig = {
         autoRemove: 'native' // Uses MongoDB's TTL index to auto-remove expired sessions
     }),
     cookie: {
-        // Allow env var to explicitly override production default
+        // Set domain to allow sharing between api.webutilspro.com and www.webutilspro.com
+        domain: process.env.SESSION_DOMAIN || '.webutilspro.com',
+
+        // Revert to secure by default for production (HTTPS)
         secure: process.env.SESSION_COOKIE_SECURE !== undefined
             ? process.env.SESSION_COOKIE_SECURE === 'true'
-            : (process.env.NODE_ENV === 'production' || process.env.USE_SECURE_COOKIES === 'true'),
+            : (process.env.NODE_ENV === 'production'),
+
         httpOnly: process.env.SESSION_COOKIE_HTTPONLY !== 'false', // Default to true
         maxAge: parseInt(process.env.SESSION_MAX_AGE) || 1800000,
-        // CRITICAL FIX: Browsers reject SameSite=None if Secure is false. 
-        // We must ensure that if we are forcing insecure (dev/test), we use Lax.
-        get sameSite() {
-            // Respect explicit env var first
-            if (process.env.COOKIE_SAME_SITE) return process.env.COOKIE_SAME_SITE;
-            // If we are running securely (production default or explicit true), we can use None for cross-site
-            if (this.secure) return 'none';
-            // If insecure (development or overridden), we MUST use Lax (or Strict)
-            return 'lax';
-        }
+
+        // With shared domain, we can use Lax which is more robust than None
+        sameSite: 'lax'
     },
     name: 'webutilspro.sid',
     rolling: true,
