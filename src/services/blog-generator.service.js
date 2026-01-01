@@ -35,10 +35,13 @@ class BlogGeneratorService {
 
             console.log(`[BlogGenerator] Found ${newItems.length} new articles to process.`);
 
-            // 3. Process the newest ONE item only (to avoid overwhelming AI/Server)
-            // In production, we might process more, but rate limiting is key here.
+            // 3. Process the newest ONE item only
             if (newItems.length > 0) {
-                const target = newItems[0];
+                // [CHANGED] Shuffle the items to give chance to low-volume feeds (like Smashing Mag) 
+                // vs high volume (Dev.to)
+                const randomIndex = Math.floor(Math.random() * newItems.length);
+                const target = newItems[randomIndex];
+
                 await this.generatePost(target);
             } else {
                 console.log('[BlogGenerator] No new content to generate.');
