@@ -12,7 +12,7 @@ module.exports = {
     // Caches
     CACHE_TTL: parseInt(process.env.CACHE_TTL) || 3600,
 
-    // CORS
+    // COR
     // CORS - Robust handling: Merge env with critical defaults to avoid missing www/api
     ALLOWED_ORIGINS: [
         ...(process.env.ALLOWED_ORIGINS?.split(',') || []),
