@@ -16,8 +16,8 @@ const sessionConfig = {
         autoRemove: 'native' // Uses MongoDB's TTL index to auto-remove expired sessions
     }),
     cookie: {
-        // Shared domain for all subdomains
-        domain: process.env.SESSION_DOMAIN || '.webutilspro.com',
+        // Shared domain removed to allow direct cross-site requests (host-only cookie)
+        // domain: process.env.SESSION_DOMAIN || '.webutilspro.com',
 
         // We are confirmed running on HTTPS, so we MUST use Secure=true
         secure: true,
