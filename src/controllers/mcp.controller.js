@@ -22,7 +22,11 @@ exports.connect = async (req, res) => {
         }
 
         const sessionId = req.sessionID;
+
         console.log('[MCP Controller] Connect - Session ID:', sessionId);
+        console.log('[MCP Controller] Protocol:', req.protocol);
+        console.log('[MCP Controller] Secure:', req.secure);
+        console.log('[MCP Controller] X-Forwarded-Proto:', req.headers['x-forwarded-proto']);
         console.log('[MCP Controller] Session data before:', req.session);
 
         const result = await mcpService.connect(sessionId, {

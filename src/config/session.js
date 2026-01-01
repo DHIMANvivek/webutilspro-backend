@@ -16,8 +16,8 @@ const sessionConfig = {
         autoRemove: 'native' // Uses MongoDB's TTL index to auto-remove expired sessions
     }),
     cookie: {
-        secure: process.env.NODE_ENV === 'production' || process.env.USE_SECURE_COOKIES === 'true', // Production needs secure cookies
-        httpOnly: true,
+        secure: process.env.SESSION_COOKIE_SECURE === 'true' || process.env.NODE_ENV === 'production',
+        httpOnly: process.env.SESSION_COOKIE_HTTPONLY !== 'false', // Default to true
         maxAge: parseInt(process.env.SESSION_MAX_AGE) || 1800000,
         sameSite: process.env.COOKIE_SAME_SITE || (process.env.NODE_ENV === 'production' ? 'none' : 'lax') // None required for cross-site
     },
