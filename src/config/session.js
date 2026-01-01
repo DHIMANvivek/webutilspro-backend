@@ -22,7 +22,16 @@ const sessionConfig = {
             : (process.env.NODE_ENV === 'production' || process.env.USE_SECURE_COOKIES === 'true'),
         httpOnly: process.env.SESSION_COOKIE_HTTPONLY !== 'false', // Default to true
         maxAge: parseInt(process.env.SESSION_MAX_AGE) || 1800000,
-        sameSite: process.env.COOKIE_SAME_SITE || (process.env.NODE_ENV === 'production' ? 'none' : 'lax') // None required for cross-site
+        // CRITICAL FIX: Browsers reject SameSite=None if Secure is false. 
+        // We must ensure that if we are forcing insecure (dev/test), we use Lax.
+        get sameSite() {
+            // Respect explicit env var first
+            if (process.env.COOKIE_SAME_SITE) return process.env.COOKIE_SAME_SITE;
+            // If we are running securely (production default or explicit true), we can use None for cross-site
+            if (this.secure) return 'none';
+            // If insecure (development or overridden), we MUST use Lax (or Strict)
+            return 'lax';
+        }
     },
     name: 'webutilspro.sid',
     rolling: true,
