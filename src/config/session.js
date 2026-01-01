@@ -29,4 +29,12 @@ const sessionConfig = {
     proxy: true // Enable proxy Trust for secure cookies
 };
 
+console.log('[Config] Session Configuration:', {
+    secure: sessionConfig.cookie.secure,
+    httpOnly: sessionConfig.cookie.httpOnly,
+    sameSite: sessionConfig.cookie.sameSite,
+    nodeEnv: process.env.NODE_ENV,
+    secureEnv: process.env.SESSION_COOKIE_SECURE
+});
+
 module.exports = sessionConfig;
