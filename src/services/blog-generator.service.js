@@ -100,7 +100,10 @@ class BlogGeneratorService {
             const newPost = new BlogPost({
                 title: rssItem.title, // Keep original title or slightly modify
                 slug: slug,
+                mainImage: rssItem.imageUrl, // [NEW] Save parsed image
                 content: `
+                    ${rssItem.imageUrl ? `<img src="${rssItem.imageUrl}" alt="${rssItem.title}" class="w-full h-64 object-cover rounded-xl mb-6" />` : ''}
+                    
                     <p class="lead">We discovered an interesting development from <strong>${rssItem.domain}</strong> that we thought was worth sharing with our developer community.</p>
                     
                     <div class="bg-gray-50 border-l-4 border-blue-500 p-4 my-6 dark:bg-gray-800 dark:border-blue-400">

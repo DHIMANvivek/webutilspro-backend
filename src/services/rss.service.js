@@ -29,15 +29,43 @@ class RssService {
                     domain = urlObj.hostname.replace('www.', '');
                 } catch (e) { /* ignore */ }
 
-                const items = feed.items.map(item => ({
-                    title: item.title,
-                    link: item.link,
-                    pubDate: item.pubDate ? new Date(item.pubDate) : new Date(),
-                    content: item['content:encoded'] || item.content || item.summary || item.description || '',
-                    author: item.creator || item.author || 'Editorial Team',
-                    domain: domain,
-                    sourceTitle: feed.title
-                }));
+                const items = feed.items.map(item => {
+                    // content:encoded is often where the full content lives
+                    const fullContent = item['content:encoded'] || item.content || item.summary || item.description || '';
+
+                    // 1. Try to get image from enclosure (standard RSS)
+                    let imageUrl = item.enclosure?.url;
+
+                    // 2. Try media:content (often used by news sites)
+                    if (!imageUrl && item['media:content']) {
+                        if (Array.isArray(item['media:content'])) {
+                            imageUrl = item['media:content'][0]?.$.url;
+                        } else {
+                            imageUrl = item['media:content']?.$.url;
+                        }
+                    }
+
+                    // 3. Try finding the first <img> tag in the content
+                    if (!imageUrl) {
+                        const imgMatch = fullContent.match(/<img[^>]+src="([^">]+)"/);
+                        if (imgMatch) {
+                            imageUrl = imgMatch[1];
+                        }
+                    }
+
+                    // 4. Default fallback (optional, or handle in frontend)
+
+                    return {
+                        title: item.title,
+                        link: item.link,
+                        pubDate: item.pubDate ? new Date(item.pubDate) : new Date(),
+                        content: fullContent,
+                        author: item.creator || item.author || 'Editorial Team',
+                        domain: domain,
+                        sourceTitle: feed.title,
+                        imageUrl: imageUrl // [NEW]
+                    };
+                });
 
                 console.log(`[RSS] Fetched ${items.length} items from ${domain}`);
                 allItems.push(...items);
