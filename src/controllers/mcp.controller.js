@@ -24,6 +24,9 @@ exports.connect = async (req, res) => {
         const sessionId = req.sessionID;
 
         console.log('[MCP Controller] Connect - Session ID:', sessionId);
+        console.log('[MCP Controller] Request Origin:', req.headers.origin);
+        console.log('[MCP Controller] Request Cookies:', req.headers.cookie ? 'Present' : 'Missing');
+        if (req.headers.cookie) console.log('[MCP Controller] Cookie Value:', req.headers.cookie);
         console.log('[MCP Controller] Protocol:', req.protocol);
         console.log('[MCP Controller] Secure:', req.secure);
         console.log('[MCP Controller] X-Forwarded-Proto:', req.headers['x-forwarded-proto']);
@@ -177,6 +180,9 @@ exports.getCapabilities = async (req, res) => {
     try {
         const sessionId = req.sessionID;
         console.log('[MCP Controller] Get capabilities - Session ID:', sessionId);
+        console.log('[MCP Controller] Request Origin:', req.headers.origin);
+        console.log('[MCP Controller] Request Cookies:', req.headers.cookie ? 'Present' : 'Missing');
+        if (req.headers.cookie) console.log('[MCP Controller] Cookie Value:', req.headers.cookie);
 
         // Execute all discovery calls
         const [tools, resources, prompts] = await Promise.all([
