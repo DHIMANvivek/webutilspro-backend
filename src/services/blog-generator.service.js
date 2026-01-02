@@ -3,13 +3,15 @@ const rssService = require('./rss.service');
 const aiService = require('./transformer-ai.service'); // Using local AI for rewriting
 // If you prefer HuggingFace, switch to ai.service.js
 
-// Curated list of high-quality developer feeds
+// Premium tech news sources (optimized for AdSense CPC)
 const TECH_FEEDS = [
-    'https://www.smashingmagazine.com/feed',
-    'https://dev.to/feed',
-    'https://css-tricks.com/feed/',
-    'https://web.dev/feed.xml',
-    'https://github.blog/feed/'
+    'https://techcrunch.com/feed/',              // High authority, startup/VC news
+    'https://venturebeat.com/feed/',             // AI, cloud, enterprise tech
+    'https://arstechnica.com/feed/',             // Deep technical analysis
+    'https://www.wired.com/feed/rss',            // Tech culture, innovation
+    'https://www.theverge.com/rss/index.xml',    // Consumer tech, reviews
+    'https://www.zdnet.com/news/rss.xml',        // Enterprise IT, security
+    'https://www.technologyreview.com/feed/'     // MIT, cutting-edge research
 ];
 
 class BlogGeneratorService {
