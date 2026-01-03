@@ -135,9 +135,14 @@ class ToolBlogGeneratorService {
                 const errorMsg = error.response?.data?.error?.message || error.message;
                 console.warn(`[ToolBlogGenerator] Qwen attempt failed for ${sectionName}:`, errorMsg);
 
-                if (error.response?.status === 429 || error.response?.status >= 500) {
-                    console.log(`[ToolBlogGenerator] Capacity issue... waiting 25s. Retries: ${retries - 1}`);
-                    await new Promise(resolve => setTimeout(resolve, 25000));
+                // Retry if it's a network error (ENOTFOUND, ETIMEDOUT) or 429/5xx
+                const isNetworkError = !error.response;
+                const isRetryableStatus = error.response?.status === 429 || error.response?.status >= 500;
+
+                if ((isNetworkError || isRetryableStatus) && retries > 1) {
+                    const delay = isNetworkError ? 5000 : 25000;
+                    console.log(`[ToolBlogGenerator] ${isNetworkError ? 'Network issue' : 'Capacity issues'}... waiting ${delay / 1000}s. Retries left: ${retries - 1}`);
+                    await new Promise(resolve => setTimeout(resolve, delay));
                     retries--;
                     continue;
                 }
