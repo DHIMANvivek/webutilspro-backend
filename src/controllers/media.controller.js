@@ -91,8 +91,13 @@ class MediaController {
                 const job = completedJobs.find(j => j.toolId === tool.id);
                 let imageUrl = job ? job.imageUrl : null;
 
-                // If imageUrl is a local path (starts with /uploads), prepend the server URL
-                if (imageUrl && imageUrl.startsWith('/uploads')) {
+                // Normalize imageUrl: if it's absolute but points to localhost, make it relative
+                if (imageUrl && imageUrl.includes('localhost:4000')) {
+                    imageUrl = imageUrl.split('localhost:4000')[1];
+                }
+
+                // If imageUrl is a local path (starts with /), prepend the dynamic server URL
+                if (imageUrl && imageUrl.startsWith('/')) {
                     const protocol = req.protocol === 'http' && req.get('x-forwarded-proto') ? req.get('x-forwarded-proto') : req.protocol;
                     const host = req.get('host');
                     const serverUrl = process.env.SERVER_URL || `${protocol}://${host}`;
@@ -168,16 +173,30 @@ class MediaController {
      */
     async migrateExistingImages(req, res) {
         try {
-            const externalJobs = await ToolMediaJob.find({
-                imageUrl: { $regex: /^http/i } // Case insensitive just in case
+            // Find jobs with external URLs OR jobs with stale localhost URLs
+            const jobsToFix = await ToolMediaJob.find({
+                $or: [
+                    { imageUrl: { $regex: /^http/i } },
+                    { imageUrl: { $regex: /localhost:4000/i } }
+                ]
             });
 
-            console.log(`Starting migration for ${externalJobs.length} legacy images...`);
+            console.log(`Starting migration/healing for ${jobsToFix.length} images...`);
             const results = [];
 
-            for (const job of externalJobs) {
+            for (const job of jobsToFix) {
                 try {
-                    const localPath = await this.downloadImage(job.imageUrl, job.toolId);
+                    let localPath = job.imageUrl;
+
+                    // If it's a truly external URL, download it
+                    if (job.imageUrl.startsWith('http') && !job.imageUrl.includes('localhost:4000')) {
+                        console.log(`Downloading external image for ${job.toolId}...`);
+                        localPath = await this.downloadImage(job.imageUrl, job.toolId);
+                    } else if (job.imageUrl.includes('localhost:4000')) {
+                        // Just strip the localhost part to make it relative
+                        localPath = job.imageUrl.split('localhost:4000')[1];
+                        console.log(`Self-healing localhost URL for ${job.toolId} -> ${localPath}`);
+                    }
 
                     job.imageUrl = localPath;
                     job.status = 'COMPLETED'; // Ensure status is set to completed
