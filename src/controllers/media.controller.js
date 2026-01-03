@@ -189,7 +189,7 @@ class MediaController {
                 }
             }
 
-            res.json({ success: true, count: results.filter(r => r.success).length, results });
+            res.json({ success: true, migratedCount: results.filter(r => r.success).length, results });
         } catch (error) {
             console.error('Migration endpoint failed:', error);
             res.status(500).json({ error: 'Migration failed', message: error.message });
