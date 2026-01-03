@@ -1,0 +1,168 @@
+const axios = require('axios');
+const BlogPost = require('../models/BlogPost');
+
+class ToolBlogGeneratorService {
+    constructor() {
+        this.apiKey = process.env.HUGGINGFACE_API_KEY;
+        this.baseUrl = 'https://router.huggingface.co/v1';
+        this.model = 'Qwen/Qwen2.5-72B-Instruct'; // Verified working model on the router
+    }
+
+    /**
+     * Generate a long-form, 1000+ word blog post for a specific tool
+     */
+    async generateLongFormBlog(tool, imageUrl) {
+        console.log(`[ToolBlogGenerator] Generating long-form blog for: ${tool.name}`);
+
+        try {
+            // We use section-based generation to ensure high quality and token budget management
+            const sectionPrompts = [
+                {
+                    name: "Introduction & Context",
+                    prompt: "Write a 300-word deep-dive introduction about the historical problem and modern necessity of this tool. Explain how it fits into a professional developer's stack. Use an engaging, high-authority tone. Start with a bold hook."
+                },
+                {
+                    name: "Technical Deep Dive & Interior Logic",
+                    prompt: `Analyze the tool: "${tool.name}" (${tool.description}). Write a 350-word technical explanation of how it works "under the hood". Discuss data integrity, security (if applicable), and efficiency gains. Use bullet points for key technical features.`
+                },
+                {
+                    name: "Professional Workflow Implementation",
+                    prompt: `Provide a 300-word step-by-step tutorial on integrating this tool into a daily workflow. Include a "Pro Tip" section for advanced users. Format as a numbered list with detailed sub-explanations.`
+                },
+                {
+                    name: "Developer FAQ",
+                    prompt: "Generate 7 comprehensive, high-value FAQs about this tool. Every answer must be at least 60 words and provide technical depth or workflow advice."
+                },
+                {
+                    name: "Strategic Conclusion",
+                    prompt: "Write a 200-word closing summary that reinforces the value of using WebUtilsPro tools for career growth and project quality. Include a strong final call to action."
+                }
+            ];
+
+            const sections = [];
+            for (const section of sectionPrompts) {
+                const content = await this.generateSection(tool, section.name, section.prompt);
+                sections.push({ name: section.name, content });
+            }
+
+            // Construct full HTML
+            const fullContent = `
+                <div class="prose dark:prose-invert max-w-none">
+                    <img src="${imageUrl}" alt="${tool.name}" class="w-full h-[500px] object-cover rounded-[3rem] shadow-2xl mb-20 border-8 border-white dark:border-white/5" />
+                    
+                    <div class="mb-16">
+                        ${this.formatAsHtml(sections[0].content)}
+                    </div>
+
+                    <div class="my-16 bg-slate-50 dark:bg-slate-900/40 p-12 rounded-[3.5rem] border border-slate-100 dark:border-slate-800 shadow-inner">
+                        <h2 class="text-4xl font-black mb-8 tracking-tight">${sections[1].name}</h2>
+                        ${this.formatAsHtml(sections[1].content)}
+                    </div>
+
+                    <div class="my-16">
+                        <h2 class="text-4xl font-black mb-8 tracking-tight">${sections[2].name}</h2>
+                        ${this.formatAsHtml(sections[2].content)}
+                    </div>
+
+                    <div class="my-20 p-12 rounded-[3.5rem] bg-indigo-50/30 dark:bg-indigo-900/10 border border-indigo-100/50 dark:border-indigo-900/20">
+                        <h2 class="text-4xl font-black mb-10 tracking-tight text-indigo-900 dark:text-indigo-400">Expert Q&A (FAQs)</h2>
+                        ${this.formatAsHtml(sections[3].content)}
+                    </div>
+
+                    <div class="mt-20 border-t border-slate-100 dark:border-slate-800 pt-16 italic text-xl text-slate-600 dark:text-slate-400 leading-relaxed font-serif">
+                        ${this.formatAsHtml(sections[4].content)}
+                    </div>
+
+                    <div class="mt-24 p-16 bg-gradient-to-br from-indigo-600 via-blue-700 to-blue-600 rounded-[4rem] text-center text-white shadow-[0_35px_60px_-15px_rgba(59,130,246,0.3)] transform hover:-translate-y-2 transition-transform duration-500">
+                        <h3 class="text-4xl font-black mb-6">Revolutionize Your Workflow Today</h3>
+                        <p class="mb-12 text-blue-100 text-xl max-w-2xl mx-auto opacity-90 leading-relaxed">Stop wasting hours on manual tasks. Use our professional tools to ship higher quality code, faster.</p>
+                        <a href="https://webutilspro.com/tools/${tool.id}" class="inline-block px-12 py-5 bg-white text-blue-700 text-xl font-black rounded-3xl hover:shadow-2xl transition-all active:scale-95">
+                            Open ${tool.name} Pro →
+                        </a>
+                    </div>
+                </div>
+            `;
+
+            return {
+                title: `Ultimate Guide to ${tool.name}: Boosting Developer Productivity with WebUtilsPro`,
+                content: fullContent,
+                excerpt: `Master the art of ${tool.name.toLowerCase()} with our professional, in-depth guide. Designed for modern software engineers looking to optimize their technical workflow.`
+            };
+
+        } catch (error) {
+            console.error(`[ToolBlogGenerator] Final generation failed:`, error.message);
+            throw error;
+        }
+    }
+
+    async generateSection(tool, sectionName, specificPrompt) {
+        console.log(`[ToolBlogGenerator] Querying Qwen-72B for: ${sectionName}`);
+
+        const systemPrompt = `You are a world-class technical journalist and lead software architect at WebUtilsPro.com. 
+        Your writing style is sophisticated, technical, and extremely helpful. 
+        Format your response directly with HTML tags like <p>, <ul>, <li>, and <strong>. 
+        Do NOT use Markdown. Do NOT include <html> or <body> tags. 
+        The target audience is Senior Software Engineers. 
+        Avoid generic AI filler words like "In conclusion" or "Let's dive in". 
+        Be direct, technical, and authoritative.`;
+
+        const userPrompt = `Tool: ${tool.name}\nContext: ${tool.description}\n\nTask: ${specificPrompt}`;
+
+        let retries = 3;
+        while (retries > 0) {
+            try {
+                const response = await axios.post(`${this.baseUrl}/chat/completions`, {
+                    model: this.model,
+                    messages: [
+                        { role: 'system', content: systemPrompt },
+                        { role: 'user', content: userPrompt }
+                    ],
+                    max_tokens: 1500, // Ample room for 300-400 words per section
+                    temperature: 0.8
+                }, {
+                    headers: {
+                        'Authorization': `Bearer ${this.apiKey}`,
+                        'Content-Type': 'application/json'
+                    },
+                    timeout: 120000 // 120s timeout for long generations
+                });
+
+                const text = response.data?.choices?.[0]?.message?.content;
+                if (!text) throw new Error("Empty response from Qwen Router");
+
+                return text.trim();
+            } catch (error) {
+                const errorMsg = error.response?.data?.error?.message || error.message;
+                console.warn(`[ToolBlogGenerator] Qwen attempt failed for ${sectionName}:`, errorMsg);
+
+                if (error.response?.status === 429 || error.response?.status >= 500) {
+                    console.log(`[ToolBlogGenerator] Capacity issue... waiting 25s. Retries: ${retries - 1}`);
+                    await new Promise(resolve => setTimeout(resolve, 25000));
+                    retries--;
+                    continue;
+                }
+                break;
+            }
+        }
+
+        return `<p>Technical documentation for ${tool.name} is currently under synchronization. 
+                Our AI architects are refining this section to ensure the highest quality insights. 
+                Please revisit shortly for the complete technical breakdown.</p>`;
+    }
+
+    formatAsHtml(text) {
+        if (!text) return '';
+        // If it starts with < then we assume AI mostly followed HTML instructions
+        if (text.trim().startsWith('<')) {
+            return text;
+        }
+
+        // Fallback for plain text just in case
+        return text
+            .split('\n\n')
+            .map(para => `<p class="mb-6 leading-relaxed text-lg text-slate-700 dark:text-slate-300">${para.trim()}</p>`)
+            .join('');
+    }
+}
+
+module.exports = new ToolBlogGeneratorService();

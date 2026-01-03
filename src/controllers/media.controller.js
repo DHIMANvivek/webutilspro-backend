@@ -4,6 +4,7 @@ const axios = require('axios');
 const HiggsfieldService = require('../services/higgsfield.service');
 const BlogPost = require('../models/BlogPost');
 const ToolMediaJob = require('../models/ToolMediaJob');
+const ToolBlogGeneratorService = require('../services/tool-blog.service');
 
 const TOOLS_LIST = [
     { id: 'regex-tester', name: 'Regex Tester', description: 'Test and debug regular expressions with real-time matching and highlighting.' },
@@ -372,36 +373,86 @@ class MediaController {
         }
     }
 
-    async createToolBlogPost(tool, imageUrl) {
+    async createToolBlogPost(tool, imageUrl, force = false) {
         const slug = `how-to-use-${tool.id}-pro-guide`;
-        const content = `
-            <div class="prose dark:prose-invert max-w-none">
-                <img src="${imageUrl}" alt="${tool.name}" class="w-full h-[400px] object-cover rounded-2xl shadow-xl mb-12" />
-                <h2 class="text-3xl font-bold mt-12 mb-6">Mastering ${tool.name}</h2>
-                <p>The ${tool.name} is a powerful addition to your workflow. Use it to ${tool.description.toLowerCase()}.</p>
-            </div>
-        `;
 
+        // Check if high-quality post already exists
         const existing = await BlogPost.findOne({ slug });
-        if (existing) {
-            existing.mainImage = imageUrl;
-            existing.content = content; // Refresh content to update internal image links
-            return await existing.save();
+        if (existing && !force) {
+            // Already exists and not forced, just update image if changed
+            if (existing.mainImage !== imageUrl) {
+                existing.mainImage = imageUrl;
+                await existing.save();
+            }
+            return existing;
         }
 
-        const newPost = new BlogPost({
-            title: `Mastering the ${tool.name}: A Complete Developer's Guide`,
-            slug: slug,
-            mainImage: imageUrl,
-            excerpt: `Learn how to leverage our professional ${tool.name} to accelerate your development workflow.`,
-            content: content,
-            sourceDomain: 'webutilspro.com',
-            originalUrl: `https://webutilspro.com/tools/${tool.id}`,
-            tags: ['Tools', 'Development', tool.name.split(' ')[0]],
-            isAIRevised: true
-        });
+        try {
+            // Generate professional long-form content
+            const { title, content, excerpt } = await ToolBlogGeneratorService.generateLongFormBlog(tool, imageUrl);
 
-        return await newPost.save();
+            if (existing) {
+                existing.title = title;
+                existing.content = content;
+                existing.excerpt = excerpt;
+                existing.mainImage = imageUrl;
+                existing.isAIRevised = true;
+                return await existing.save();
+            }
+
+            const newPost = new BlogPost({
+                title,
+                slug,
+                mainImage: imageUrl,
+                excerpt,
+                content,
+                sourceDomain: 'webutilspro.com',
+                originalUrl: `https://webutilspro.com/tools/${tool.id}`, // Anchor for AdSense
+                tags: ['Pro Tools', 'Developer Guide', tool.name.split(' ')[0]],
+                isAIRevised: true
+            });
+
+            return await newPost.save();
+        } catch (error) {
+            console.error(`[MediaController] Blog generation failed for ${tool.id}:`, error.message);
+            // Fallback to minimal post if AI fails
+            if (!existing) {
+                const fallbackPost = new BlogPost({
+                    title: `Mastering the ${tool.name}`,
+                    slug,
+                    mainImage: imageUrl,
+                    excerpt: `A professional guide to using ${tool.name} for development.`,
+                    content: `<div class="prose dark:prose-invert"><p>Professional guide for ${tool.name} is being prepared. Check back soon for the full developer's guide.</p></div>`,
+                    sourceDomain: 'webutilspro.com',
+                    originalUrl: `https://webutilspro.com/tools/${tool.id}`,
+                    tags: ['Tools'],
+                    isAIRevised: false
+                });
+                return await fallbackPost.save();
+            }
+            return existing;
+        }
+    }
+
+    /**
+     * Route handler to manually regenerate a tool blog post
+     */
+    async regenerateToolBlog(req, res) {
+        const { toolId } = req.params;
+        const tool = TOOLS_LIST.find(t => t.id === toolId);
+
+        if (!tool) return res.status(404).json({ error: 'Tool not found' });
+
+        try {
+            // Find an image for this tool
+            const job = await ToolMediaJob.findOne({ toolId, status: 'COMPLETED', type: 'IMAGE' }).sort({ createdAt: -1 });
+            const imageUrl = job ? job.imageUrl : 'https://images.unsplash.com/photo-1461749280684-dccba630e2f6?auto=format&fit=crop&q=80&w=1000';
+
+            const post = await this.createToolBlogPost(tool, imageUrl, true);
+            return res.json({ success: true, post });
+        } catch (error) {
+            return res.status(500).json({ error: error.message });
+        }
     }
 
 }

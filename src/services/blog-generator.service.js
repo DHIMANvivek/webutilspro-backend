@@ -58,6 +58,12 @@ class BlogGeneratorService {
      * Generate a single blog post from an RSS item
      */
     async generatePost(rssItem) {
+        // [NEW] Only save articles that have images
+        if (!rssItem.imageUrl) {
+            console.log(`[BlogGenerator] Skipping "${rssItem.title}" - No image found.`);
+            return;
+        }
+
         console.log(`[BlogGenerator] Rewriting article: "${rssItem.title}" from ${rssItem.domain}`);
 
         try {
