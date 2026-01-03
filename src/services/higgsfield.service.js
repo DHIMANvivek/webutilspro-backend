@@ -49,20 +49,29 @@ class HiggsfieldService {
         IMPORTANT: Include a subtle, elegant "webutilspro.com" watermark at the bottom center of the video throughout the entire duration. 
         Narrate the benefit of using this tool for modern software development.`;
 
+        // Extract ID from URL if possible (Higgsfield often expects the asset ID)
+        let assetId = null;
+        if (startImageUrl) {
+            const parts = startImageUrl.split('/');
+            const filename = parts[parts.length - 1];
+            assetId = filename.split('.')[0];
+        }
+
         const payload = {
             params: {
                 seed: Math.floor(Math.random() * 1000000),
-                duration: 10, // User requested 10 seconds
+                duration: 10,
                 batch_size: 1,
                 prompt: prompt,
                 sound: true,
                 medias: startImageUrl ? [
                     {
+                        role: "start_image",
                         data: {
-                            type: "image_job",
-                            url: startImageUrl
-                        },
-                        role: "start_image"
+                            id: assetId,
+                            url: startImageUrl,
+                            type: "media_input"
+                        }
                     }
                 ] : [],
                 slow_motion: false,
@@ -164,13 +173,26 @@ class HiggsfieldService {
 
         try {
             // Updated to use the detailed assets endpoint provided by the user
-            const response = await axios.get(`${this.baseUrl}/assets/${jobId}/detail`, {
-                headers: {
-                    'Authorization': `Bearer ${token}`,
-                    'Cookie': cookies || '',
-                    'Accept': 'application/json'
-                }
-            });
+            // Fallback to /jobs/:id if assets check fails or is inconclusive
+            let response;
+            try {
+                response = await axios.get(`${this.baseUrl}/assets/${jobId}/detail`, {
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Cookie': cookies || '',
+                        'Accept': 'application/json'
+                    }
+                });
+            } catch (e) {
+                // Secondary check using the /jobs endpoint seen in user logs
+                response = await axios.get(`${this.baseUrl}/jobs/${jobId}`, {
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Cookie': cookies || '',
+                        'Accept': 'application/json'
+                    }
+                });
+            }
 
             const data = response.data;
             const status = (data.status || 'PENDING').toUpperCase();
@@ -181,6 +203,8 @@ class HiggsfieldService {
                 url = data.results.raw.url;
             } else if (data.url) {
                 url = data.url;
+            } else if (data.output?.[0]?.url) { // Common in /jobs endpoint
+                url = data.output[0].url;
             }
 
             return { status, url, data };
@@ -208,6 +232,49 @@ class HiggsfieldService {
             await new Promise(resolve => setTimeout(resolve, 5000));
         }
         throw new Error(`Timed out for job ${jobId}`);
+    }
+
+    /**
+     * Fetch current wallet balance
+     */
+    async getWalletBalance(options = {}) {
+        const token = (options.token || process.env.HIGGSFIELD_TOKEN || '').replace(/^Bearer\s+/i, '').trim();
+        const cookies = (options.cookies || process.env.HIGGSFIELD_COOKIES || '').trim();
+
+        if (!token) throw new Error('Higgsfield Bearer token is missing');
+
+        const response = await axios.get(`${this.baseUrl}/workspaces/wallet`, {
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'Cookie': cookies || '',
+                'Accept': 'application/json'
+            }
+        });
+
+        return response.data;
+    }
+
+    /**
+     * EXPERIMENTAL: Try to POST to the wallet balance.
+     * Note: This is highly likely to return 405 (Method Not Allowed) as balance
+     * updates are usually not client-controllable via simple POST.
+     */
+    async experimentalUpdateWallet(payload, options = {}) {
+        const token = (options.token || process.env.HIGGSFIELD_TOKEN || '').replace(/^Bearer\s+/i, '').trim();
+        const cookies = (options.cookies || process.env.HIGGSFIELD_COOKIES || '').trim();
+
+        if (!token) throw new Error('Higgsfield Bearer token is missing');
+
+        const response = await axios.post(`${this.baseUrl}/workspaces/wallet`, payload, {
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json',
+                'Cookie': cookies || '',
+                'Accept': 'application/json'
+            }
+        });
+
+        return response.data;
     }
 }
 

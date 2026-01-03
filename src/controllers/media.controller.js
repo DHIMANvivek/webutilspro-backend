@@ -192,6 +192,54 @@ class MediaController {
     }
 
     /**
+     * Sync status for a specific tool
+     */
+    async syncSpecificTool(req, res) {
+        const { toolId } = req.params;
+        const { token: overrideToken, cookies: overrideCookies } = req.body;
+
+        const job = await ToolMediaJob.findOne({ toolId, status: 'PENDING' }).sort({ createdAt: -1 });
+        if (!job) return res.status(404).json({ error: 'No pending job found for this tool' });
+
+        try {
+            const tokenToUse = overrideToken || job.token;
+            const { status, url } = await HiggsfieldService.checkJobStatus(job.jobId, {
+                token: tokenToUse,
+                cookies: overrideCookies || job.cookies
+            });
+
+            if (status === 'COMPLETED' || status === 'SUCCEEDED' || url) {
+                job.status = 'COMPLETED';
+                if (job.type === 'VIDEO') {
+                    job.videoUrl = url;
+                } else {
+                    job.imageUrl = url;
+                }
+                await job.save();
+
+                if (job.type === 'IMAGE') {
+                    const tool = TOOLS_LIST.find(t => t.id === job.toolId);
+                    if (tool) {
+                        await this.createToolBlogPost(tool, url);
+                    }
+                }
+
+                return res.json({ success: true, tool: job.toolId, type: job.type, status: 'COMPLETED', url });
+            } else if (status === 'FAILED' || status === 'ERROR') {
+                job.status = 'FAILED';
+                job.error = 'Higgsfield reported failure';
+                await job.save();
+                return res.json({ success: true, tool: job.toolId, status: 'FAILED' });
+            } else {
+                return res.json({ success: true, tool: job.toolId, status });
+            }
+        } catch (error) {
+            console.error(`Sync error for ${toolId}:`, error.message);
+            return res.status(500).json({ error: error.message });
+        }
+    }
+
+    /**
      * One-time migration of existing external images to local storage
      */
     async migrateExistingImages(req, res) {
@@ -294,6 +342,33 @@ class MediaController {
             return res.json({ message: 'Session touched successfully', data });
         } catch (error) {
             return res.status(500).json({ error: error.message });
+        }
+    }
+
+    async getWalletBalance(req, res) {
+        const { token, cookies } = req.body;
+        try {
+            const balance = await HiggsfieldService.getWalletBalance({ token, cookies });
+            return res.json(balance);
+        } catch (error) {
+            console.error('Wallet Fetch Error:', error.response?.data || error.message);
+            return res.status(500).json({ error: error.message, details: error.response?.data });
+        }
+    }
+
+    async updateWalletBalance(req, res) {
+        const { token, cookies, payload } = req.body;
+        try {
+            const result = await HiggsfieldService.experimentalUpdateWallet(payload, { token, cookies });
+            return res.json({ message: 'Experiment complete', result });
+        } catch (error) {
+            console.error('Wallet Post Error:', error.response?.data || error.message);
+            // We return the error as data so the frontend can see the Higgsfield response (e.g. 405 Method Not Allowed)
+            return res.status(error.response?.status || 500).json({
+                error: error.message,
+                details: error.response?.data,
+                status: error.response?.status
+            });
         }
     }
 

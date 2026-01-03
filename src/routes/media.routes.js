@@ -9,8 +9,9 @@ router.post('/generate/:toolId', MediaController.generateSingleToolMedia.bind(Me
 router.post('/generate/:toolId/video', MediaController.generateSingleToolVideo.bind(MediaController));
 router.get('/jobs', MediaController.getActiveJobs.bind(MediaController));
 router.post('/sync', MediaController.syncJobsStatus.bind(MediaController));
-router.post('/migrate', MediaController.migrateExistingImages.bind(MediaController));
-router.get('/public-tools', MediaController.getPublicTools.bind(MediaController));
+router.post('/sync/:toolId', MediaController.syncSpecificTool.bind(MediaController));
+router.post('/wallet', MediaController.getWalletBalance.bind(MediaController));
+router.post('/wallet/update', MediaController.updateWalletBalance.bind(MediaController)); // [EXPERIMENTAL]
 router.post('/touch-session', MediaController.touchHiggsfieldSession.bind(MediaController));
 
 module.exports = router;
