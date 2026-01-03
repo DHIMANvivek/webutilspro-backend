@@ -7,6 +7,7 @@ router.post('/generate-all', MediaController.generateAllMedia.bind(MediaControll
 router.post('/generate/:toolId', MediaController.generateSingleToolMedia.bind(MediaController));
 router.get('/jobs', MediaController.getActiveJobs.bind(MediaController));
 router.post('/sync', MediaController.syncJobsStatus.bind(MediaController));
+router.post('/migrate', MediaController.migrateExistingImages.bind(MediaController));
 router.get('/public-tools', MediaController.getPublicTools.bind(MediaController));
 router.post('/touch-session', MediaController.touchHiggsfieldSession.bind(MediaController));
 

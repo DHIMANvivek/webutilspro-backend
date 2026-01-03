@@ -1,3 +1,6 @@
+const fs = require('fs');
+const path = require('path');
+const axios = require('axios');
 const HiggsfieldService = require('../services/higgsfield.service');
 const BlogPost = require('../models/BlogPost');
 const ToolMediaJob = require('../models/ToolMediaJob');
@@ -86,9 +89,17 @@ class MediaController {
 
             const toolsWithImages = TOOLS_LIST.map(tool => {
                 const job = completedJobs.find(j => j.toolId === tool.id);
+                let imageUrl = job ? job.imageUrl : null;
+
+                // If imageUrl is a local path (starts with /uploads), prepend the server URL
+                if (imageUrl && imageUrl.startsWith('/uploads')) {
+                    const serverUrl = process.env.SERVER_URL || `http://localhost:${process.env.PORT || 4000}`;
+                    imageUrl = `${serverUrl}${imageUrl}`;
+                }
+
                 return {
                     ...tool,
-                    imageUrl: job ? job.imageUrl : null
+                    imageUrl
                 };
             });
 
@@ -116,15 +127,21 @@ class MediaController {
                 });
 
                 if (status === 'COMPLETED' || status === 'SUCCEEDED' || url) {
+                    // Download image to local storage
+                    const localPath = await this.downloadImage(url, job.toolId);
+
                     job.status = 'COMPLETED';
-                    job.imageUrl = url;
+                    job.imageUrl = localPath;
                     await job.save();
 
                     // Create/Update Blog Post
                     const tool = TOOLS_LIST.find(t => t.id === job.toolId);
-                    if (tool) await this.createToolBlogPost(tool, url);
+                    if (tool) {
+                        const serverUrl = process.env.SERVER_URL || `http://localhost:${process.env.PORT || 4000}`;
+                        await this.createToolBlogPost(tool, `${serverUrl}${localPath}`);
+                    }
 
-                    results.push({ tool: job.toolId, status: 'COMPLETED', url });
+                    results.push({ tool: job.toolId, status: 'COMPLETED', url: localPath });
                 } else if (status === 'FAILED' || status === 'ERROR') {
                     job.status = 'FAILED';
                     job.error = 'Higgsfield reported failure';
@@ -134,11 +151,54 @@ class MediaController {
                     results.push({ tool: job.toolId, status });
                 }
             } catch (error) {
-                results.push({ tool: job.toolId, status: 'PENDING', error: error.message });
+                console.error(`Sync error for ${job.toolId}:`, error.message);
+                results.push({ tool: job.toolId, status: 'ERROR', error: error.message });
             }
         }
 
-        return res.json({ message: 'Sync completed', results });
+        res.json({ success: true, results });
+    }
+
+    /**
+     * One-time migration of existing external images to local storage
+     */
+    async migrateExistingImages(req, res) {
+        try {
+            const completedJobs = await ToolMediaJob.find({
+                status: 'COMPLETED',
+                imageUrl: { $regex: /^http/ } // Only match external URLs
+            });
+
+            console.log(`Starting migration for ${completedJobs.length} legacy images...`);
+            const results = [];
+
+            for (const job of completedJobs) {
+                try {
+                    console.log(`Migrating image for ${job.toolId}...`);
+                    const localPath = await this.downloadImage(job.imageUrl, job.toolId);
+
+                    job.imageUrl = localPath;
+                    await job.save();
+
+                    // Update Blog Post too
+                    const tool = TOOLS_LIST.find(t => t.id === job.toolId);
+                    if (tool) {
+                        const serverUrl = process.env.SERVER_URL || `http://localhost:${process.env.PORT || 4000}`;
+                        await this.createToolBlogPost(tool, `${serverUrl}${localPath}`);
+                    }
+
+                    results.push({ toolId: job.toolId, success: true, localPath });
+                } catch (error) {
+                    console.error(`Migration failed for ${job.toolId}:`, error.message);
+                    results.push({ toolId: job.toolId, success: false, error: error.message });
+                }
+            }
+
+            res.json({ success: true, migratedCount: results.filter(r => r.success).length, results });
+        } catch (error) {
+            console.error('Migration endpoint failed:', error);
+            res.status(500).json({ error: 'Migration failed', message: error.message });
+        }
     }
 
     async generateSingleToolMedia(req, res) {

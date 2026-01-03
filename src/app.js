@@ -3,6 +3,8 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const morgan = require('morgan');
+const fs = require('fs');
+const path = require('path');
 const session = require('express-session');
 const connectDB = require('./config/database');
 const sessionConfig = require('./config/session');
@@ -128,6 +130,23 @@ app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(morgan('dev'));
 app.use(logger);
+
+// Static files
+app.use('/uploads', express.static(path.join(__dirname, '../public/uploads')));
+
+// Ensure upload directories exist
+const uploadDirs = [
+    path.join(__dirname, '../public/uploads'),
+    path.join(__dirname, '../public/uploads/tools'),
+    path.join(__dirname, '../public/uploads/blog')
+];
+
+uploadDirs.forEach(dir => {
+    if (!fs.existsSync(dir)) {
+        fs.mkdirSync(dir, { recursive: true });
+        console.log(`Created directory: ${dir}`);
+    }
+});
 
 // Rate limiting
 app.use('/api', rateLimiter);
