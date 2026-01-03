@@ -164,20 +164,19 @@ class MediaController {
      */
     async migrateExistingImages(req, res) {
         try {
-            const completedJobs = await ToolMediaJob.find({
-                status: 'COMPLETED',
-                imageUrl: { $regex: /^http/ } // Only match external URLs
+            const externalJobs = await ToolMediaJob.find({
+                imageUrl: { $regex: /^http/i } // Case insensitive just in case
             });
 
-            console.log(`Starting migration for ${completedJobs.length} legacy images...`);
+            console.log(`Starting migration for ${externalJobs.length} legacy images...`);
             const results = [];
 
-            for (const job of completedJobs) {
+            for (const job of externalJobs) {
                 try {
-                    console.log(`Migrating image for ${job.toolId}...`);
                     const localPath = await this.downloadImage(job.imageUrl, job.toolId);
 
                     job.imageUrl = localPath;
+                    job.status = 'COMPLETED'; // Ensure status is set to completed
                     await job.save();
 
                     // Update Blog Post too
@@ -257,6 +256,42 @@ class MediaController {
         });
 
         return await newPost.save();
+    }
+
+    /**
+     * Download an image and save it locally
+     */
+    async downloadImage(url, toolId) {
+        try {
+            const fileName = `tool-${toolId}-${Date.now()}.png`;
+            const uploadDir = path.join(__dirname, '../../public/uploads/tools');
+            const filePath = path.join(uploadDir, fileName);
+            const relativePath = `/uploads/tools/${fileName}`;
+
+            // Ensure directory exists again just in case
+            if (!fs.existsSync(uploadDir)) {
+                fs.mkdirSync(uploadDir, { recursive: true });
+            }
+
+            const response = await axios({
+                url,
+                method: 'GET',
+                responseType: 'stream'
+            });
+
+            return new Promise((resolve, reject) => {
+                const writer = fs.createWriteStream(filePath);
+                response.data.pipe(writer);
+                writer.on('finish', () => resolve(relativePath));
+                writer.on('error', (err) => {
+                    console.error(`Write error for ${toolId}:`, err);
+                    reject(err);
+                });
+            });
+        } catch (error) {
+            console.error(`Failed to download image for ${toolId}:`, error.message);
+            throw error;
+        }
     }
 }
 
