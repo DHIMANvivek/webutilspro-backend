@@ -91,19 +91,6 @@ class MediaController {
                 const job = completedJobs.find(j => j.toolId === tool.id);
                 let imageUrl = job ? job.imageUrl : null;
 
-                // Normalize imageUrl: if it's absolute but points to localhost, make it relative
-                if (imageUrl && imageUrl.includes('localhost:4000')) {
-                    imageUrl = imageUrl.split('localhost:4000')[1];
-                }
-
-                // If imageUrl is a local path (starts with /), prepend the dynamic server URL
-                if (imageUrl && imageUrl.startsWith('/')) {
-                    const protocol = req.protocol === 'http' && req.get('x-forwarded-proto') ? req.get('x-forwarded-proto') : req.protocol;
-                    const host = req.get('host');
-                    const serverUrl = process.env.SERVER_URL || `${protocol}://${host}`;
-                    imageUrl = `${serverUrl}${imageUrl}`;
-                }
-
                 return {
                     ...tool,
                     imageUrl
@@ -134,23 +121,17 @@ class MediaController {
                 });
 
                 if (status === 'COMPLETED' || status === 'SUCCEEDED' || url) {
-                    // Download image to local storage
-                    const localPath = await this.downloadImage(url, job.toolId);
-
                     job.status = 'COMPLETED';
-                    job.imageUrl = localPath;
+                    job.imageUrl = url;
                     await job.save();
 
                     // Create/Update Blog Post
                     const tool = TOOLS_LIST.find(t => t.id === job.toolId);
                     if (tool) {
-                        const protocol = req.protocol === 'http' && req.get('x-forwarded-proto') ? req.get('x-forwarded-proto') : req.protocol;
-                        const host = req.get('host');
-                        const serverUrl = process.env.SERVER_URL || `${protocol}://${host}`;
-                        await this.createToolBlogPost(tool, `${serverUrl}${localPath}`);
+                        await this.createToolBlogPost(tool, url);
                     }
 
-                    results.push({ tool: job.toolId, status: 'COMPLETED', url: localPath });
+                    results.push({ tool: job.toolId, status: 'COMPLETED', url });
                 } else if (status === 'FAILED' || status === 'ERROR') {
                     job.status = 'FAILED';
                     job.error = 'Higgsfield reported failure';
@@ -172,53 +153,43 @@ class MediaController {
      * One-time migration of existing external images to local storage
      */
     async migrateExistingImages(req, res) {
-        try {
-            // Find jobs with external URLs OR jobs with stale localhost URLs
-            const jobsToFix = await ToolMediaJob.find({
-                $or: [
-                    { imageUrl: { $regex: /^http/i } },
-                    { imageUrl: { $regex: /localhost:4000/i } }
-                ]
-            });
+        const { token: overrideToken, cookies: overrideCookies } = req.body;
 
-            console.log(`Starting migration/healing for ${jobsToFix.length} images...`);
+        try {
+            // Find jobs that have local paths or are completed but maybe missing the actual CDN link
+            const completedJobs = await ToolMediaJob.find({ status: 'COMPLETED' });
+
+            console.log(`Starting CDN restoration for ${completedJobs.length} images...`);
             const results = [];
 
-            for (const job of jobsToFix) {
+            for (const job of completedJobs) {
                 try {
-                    let localPath = job.imageUrl;
+                    const tokenToUse = overrideToken || job.token;
+                    const { status, url } = await HiggsfieldService.checkJobStatus(job.jobId, {
+                        token: tokenToUse,
+                        cookies: overrideCookies || job.cookies
+                    });
 
-                    // If it's a truly external URL, download it
-                    if (job.imageUrl.startsWith('http') && !job.imageUrl.includes('localhost:4000')) {
-                        console.log(`Downloading external image for ${job.toolId}...`);
-                        localPath = await this.downloadImage(job.imageUrl, job.toolId);
-                    } else if (job.imageUrl.includes('localhost:4000')) {
-                        // Just strip the localhost part to make it relative
-                        localPath = job.imageUrl.split('localhost:4000')[1];
-                        console.log(`Self-healing localhost URL for ${job.toolId} -> ${localPath}`);
+                    if (url) {
+                        job.imageUrl = url;
+                        await job.save();
+
+                        // Update Blog Post too
+                        const tool = TOOLS_LIST.find(t => t.id === job.toolId);
+                        if (tool) {
+                            await this.createToolBlogPost(tool, url);
+                        }
+                        results.push({ toolId: job.toolId, success: true, url });
+                    } else {
+                        results.push({ toolId: job.toolId, success: false, error: 'Could not fetch CDN URL' });
                     }
-
-                    job.imageUrl = localPath;
-                    job.status = 'COMPLETED'; // Ensure status is set to completed
-                    await job.save();
-
-                    // Update Blog Post too
-                    const tool = TOOLS_LIST.find(t => t.id === job.toolId);
-                    if (tool) {
-                        const protocol = req.protocol === 'http' && req.get('x-forwarded-proto') ? req.get('x-forwarded-proto') : req.protocol;
-                        const host = req.get('host');
-                        const serverUrl = process.env.SERVER_URL || `${protocol}://${host}`;
-                        await this.createToolBlogPost(tool, `${serverUrl}${localPath}`);
-                    }
-
-                    results.push({ toolId: job.toolId, success: true, localPath });
                 } catch (error) {
-                    console.error(`Migration failed for ${job.toolId}:`, error.message);
+                    console.error(`Restoration failed for ${job.toolId}:`, error.message);
                     results.push({ toolId: job.toolId, success: false, error: error.message });
                 }
             }
 
-            res.json({ success: true, migratedCount: results.filter(r => r.success).length, results });
+            res.json({ success: true, count: results.filter(r => r.success).length, results });
         } catch (error) {
             console.error('Migration endpoint failed:', error);
             res.status(500).json({ error: 'Migration failed', message: error.message });
@@ -286,41 +257,6 @@ class MediaController {
         return await newPost.save();
     }
 
-    /**
-     * Download an image and save it locally
-     */
-    async downloadImage(url, toolId) {
-        try {
-            const fileName = `tool-${toolId}-${Date.now()}.png`;
-            const uploadDir = path.join(__dirname, '../../public/uploads/tools');
-            const filePath = path.join(uploadDir, fileName);
-            const relativePath = `/uploads/tools/${fileName}`;
-
-            // Ensure directory exists again just in case
-            if (!fs.existsSync(uploadDir)) {
-                fs.mkdirSync(uploadDir, { recursive: true });
-            }
-
-            const response = await axios({
-                url,
-                method: 'GET',
-                responseType: 'stream'
-            });
-
-            return new Promise((resolve, reject) => {
-                const writer = fs.createWriteStream(filePath);
-                response.data.pipe(writer);
-                writer.on('finish', () => resolve(relativePath));
-                writer.on('error', (err) => {
-                    console.error(`Write error for ${toolId}:`, err);
-                    reject(err);
-                });
-            });
-        } catch (error) {
-            console.error(`Failed to download image for ${toolId}:`, error.message);
-            throw error;
-        }
-    }
 }
 
 module.exports = new MediaController();
