@@ -18,6 +18,7 @@ const wooCommerceRoutes = require('./routes/woocommerce.routes');
 const mcpRoutes = require('./routes/mcp.routes');
 const contactRoutes = require('./routes/contact.routes');
 const blogRoutes = require('./routes/blog.routes'); // [NEW]
+const notificationRoutes = require('./routes/notification.routes'); // [NEW] Push Notifications
 const blogGenerator = require('./services/blog-generator.service'); // [NEW] Auto-blogger
 
 const http = require('http');
@@ -116,6 +117,7 @@ app.use('/api/woo', wooCommerceRoutes);
 app.use('/api/mcp', mcpRoutes);
 app.use('/api/contact', contactRoutes);
 app.use('/api/blog', blogRoutes); // [NEW]
+app.use('/api/notifications', notificationRoutes); // [NEW] Push Notifications
 
 // Root endpoint
 app.get('/', (req, res) => {
