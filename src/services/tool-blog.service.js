@@ -78,12 +78,20 @@ class ToolBlogGeneratorService {
                         ${this.formatAsHtml(sections[4].content)}
                     </div>
 
-                    <div class="mt-24 p-16 bg-gradient-to-br from-indigo-600 via-blue-700 to-blue-600 rounded-[4rem] text-center text-white shadow-[0_35px_60px_-15px_rgba(59,130,246,0.3)] transform hover:-translate-y-2 transition-transform duration-500">
-                        <h3 class="text-4xl font-black mb-6">Revolutionize Your Workflow Today</h3>
-                        <p class="mb-12 text-blue-100 text-xl max-w-2xl mx-auto opacity-90 leading-relaxed">Stop wasting hours on manual tasks. Use our professional tools to ship higher quality code, faster.</p>
-                        <a href="https://webutilspro.com/tools/${tool.id}" class="inline-block px-12 py-5 bg-white text-blue-700 text-xl font-black rounded-3xl hover:shadow-2xl transition-all active:scale-95">
-                            Open ${tool.name} Pro →
-                        </a>
+                    <div class="mt-28 p-12 md:p-20 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-slate-900 via-indigo-950 to-slate-900 rounded-[3rem] text-center text-white shadow-[0_35px_60px_-15px_rgba(0,0,0,0.5)] border border-white/5 relative overflow-hidden group">
+                        <div class="absolute inset-0 bg-grid-white/[0.02] bg-[size:20px_20px]"></div>
+                        <div class="relative z-10">
+                            <h3 class="text-4xl md:text-5xl font-black mb-6 tracking-tight leading-none text-white ring-white">
+                                Revolutionize Your <span class="bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-indigo-400">Workflow</span> Today
+                            </h3>
+                            <p class="mb-14 text-slate-400 text-xl max-w-2xl mx-auto leading-relaxed">
+                                Stop wasting hours on manual tasks. Use our professional tools to ship higher quality code, faster and more securely.
+                            </p>
+                            <a href="https://webutilspro.com/tools/${tool.id}" class="inline-flex items-center gap-3 px-12 py-5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-xl font-black rounded-2xl hover:shadow-[0_0_40px_rgba(37,99,235,0.4)] hover:scale-105 transition-all duration-300 active:scale-95 border border-white/10 group">
+                                Open ${tool.name} Pro
+                                <svg class="w-6 h-6 transform group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M13 7l5 5m0 0l-5 5m5-5H6"></path></svg>
+                            </a>
+                        </div>
                     </div>
                 </div>
             `;
