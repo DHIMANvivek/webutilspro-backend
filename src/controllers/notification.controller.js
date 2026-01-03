@@ -102,6 +102,41 @@ const getProject = async (req, res) => {
     }
 };
 
+// Update project (including Firebase config)
+exports.updateProject = async (req, res) => {
+    try {
+        const { projectId } = req.params;
+        const { name, firebaseConfig } = req.body;
+
+        const project = await Project.findById(projectId);
+        if (!project) {
+            return res.status(404).json({
+                success: false,
+                message: 'Project not found',
+            });
+        }
+
+        // Update fields if provided
+        if (name) project.name = name;
+        if (firebaseConfig) project.firebaseConfig = firebaseConfig;
+
+        await project.save();
+
+        res.json({
+            success: true,
+            message: 'Project updated successfully',
+            project,
+        });
+    } catch (error) {
+        console.error('Error updating project:', error);
+        res.status(500).json({
+            success: false,
+            message: 'Failed to update project',
+            error: error.message,
+        });
+    }
+};
+
 /**
  * Subscribe a user to push notifications
  */
