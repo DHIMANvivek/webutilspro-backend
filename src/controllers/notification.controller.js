@@ -491,6 +491,7 @@ module.exports = {
     createProject,
     getProjects,
     getProject,
+    updateProject,
     subscribe,
     unsubscribe,
     getSubscribers,
