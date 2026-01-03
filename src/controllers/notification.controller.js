@@ -103,7 +103,7 @@ const getProject = async (req, res) => {
 };
 
 // Update project (including Firebase config)
-exports.updateProject = async (req, res) => {
+const updateProject = async (req, res) => {
     try {
         const { projectId } = req.params;
         const { name, firebaseConfig } = req.body;
