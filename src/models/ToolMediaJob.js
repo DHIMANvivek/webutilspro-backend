@@ -8,8 +8,7 @@ const toolMediaJobSchema = new mongoose.Schema({
     },
     jobId: {
         type: String,
-        required: true,
-        unique: true
+        required: true
     },
     status: {
         type: String,
@@ -45,6 +44,9 @@ const toolMediaJobSchema = new mongoose.Schema({
         default: Date.now
     }
 });
+
+// Create a unique index for toolId + jobId + type to allow same jobId for different tools/types
+toolMediaJobSchema.index({ toolId: 1, jobId: 1, type: 1 }, { unique: true });
 
 toolMediaJobSchema.pre('save', function (next) {
     this.updatedAt = Date.now();

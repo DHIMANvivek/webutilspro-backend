@@ -83,7 +83,14 @@ class HiggsfieldService {
             }
         });
 
-        const jobId = response.data.id || response.data.job_id;
+        // Refined extraction: The root 'id' is often a project ID that repeats. 
+        // We need the specific job ID from the nested structure if available.
+        let jobId = null;
+        if (response.data.job_sets?.[0]?.jobs?.[0]?.id) {
+            jobId = response.data.job_sets[0].jobs[0].id;
+        } else {
+            jobId = response.data.id || response.data.job_id || (response.data.data && response.data.data.id);
+        }
 
         if (!jobId) {
             console.error('Failed to extract jobId from video response:', response.data);
