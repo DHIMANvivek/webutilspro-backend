@@ -93,7 +93,9 @@ class MediaController {
 
                 // If imageUrl is a local path (starts with /uploads), prepend the server URL
                 if (imageUrl && imageUrl.startsWith('/uploads')) {
-                    const serverUrl = process.env.SERVER_URL || `http://localhost:${process.env.PORT || 4000}`;
+                    const protocol = req.protocol === 'http' && req.get('x-forwarded-proto') ? req.get('x-forwarded-proto') : req.protocol;
+                    const host = req.get('host');
+                    const serverUrl = process.env.SERVER_URL || `${protocol}://${host}`;
                     imageUrl = `${serverUrl}${imageUrl}`;
                 }
 
@@ -137,7 +139,9 @@ class MediaController {
                     // Create/Update Blog Post
                     const tool = TOOLS_LIST.find(t => t.id === job.toolId);
                     if (tool) {
-                        const serverUrl = process.env.SERVER_URL || `http://localhost:${process.env.PORT || 4000}`;
+                        const protocol = req.protocol === 'http' && req.get('x-forwarded-proto') ? req.get('x-forwarded-proto') : req.protocol;
+                        const host = req.get('host');
+                        const serverUrl = process.env.SERVER_URL || `${protocol}://${host}`;
                         await this.createToolBlogPost(tool, `${serverUrl}${localPath}`);
                     }
 
@@ -182,7 +186,9 @@ class MediaController {
                     // Update Blog Post too
                     const tool = TOOLS_LIST.find(t => t.id === job.toolId);
                     if (tool) {
-                        const serverUrl = process.env.SERVER_URL || `http://localhost:${process.env.PORT || 4000}`;
+                        const protocol = req.protocol === 'http' && req.get('x-forwarded-proto') ? req.get('x-forwarded-proto') : req.protocol;
+                        const host = req.get('host');
+                        const serverUrl = process.env.SERVER_URL || `${protocol}://${host}`;
                         await this.createToolBlogPost(tool, `${serverUrl}${localPath}`);
                     }
 
