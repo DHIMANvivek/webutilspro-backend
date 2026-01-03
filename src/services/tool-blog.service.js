@@ -1,4 +1,5 @@
 const axios = require('axios');
+const dns = require('dns');
 const BlogPost = require('../models/BlogPost');
 
 class ToolBlogGeneratorService {
@@ -6,6 +7,10 @@ class ToolBlogGeneratorService {
         this.apiKey = process.env.HUGGINGFACE_API_KEY;
         this.baseUrl = 'https://router.huggingface.co/v1';
         this.model = 'Qwen/Qwen2.5-72B-Instruct'; // Verified working model on the router
+
+        // Custom resolver for VPS DNS issues
+        this.resolver = new dns.Resolver();
+        this.resolver.setServers(['8.8.8.8', '1.1.1.1']);
     }
 
     /**
@@ -111,7 +116,23 @@ class ToolBlogGeneratorService {
         let retries = 3;
         while (retries > 0) {
             try {
-                const response = await axios.post(`${this.baseUrl}/chat/completions`, {
+                // Pre-resolve hostname to bypass system DNS issues (ENOTFOUND)
+                let targetUrl = `${this.baseUrl}/chat/completions`;
+                const hostname = 'router.huggingface.co';
+
+                try {
+                    const addresses = await new Promise((resolve, reject) => {
+                        this.resolver.resolve4(hostname, (err, addr) => err ? reject(err) : resolve(addr));
+                    });
+                    if (addresses && addresses.length > 0) {
+                        // We use the IP but keep the Host header for SSL/Routing
+                        targetUrl = targetUrl.replace(hostname, addresses[0]);
+                    }
+                } catch (dnsErr) {
+                    console.warn(`[ToolBlogGenerator] Custom DNS resolution failed for ${hostname}:`, dnsErr.message);
+                }
+
+                const response = await axios.post(targetUrl, {
                     model: this.model,
                     messages: [
                         { role: 'system', content: systemPrompt },
@@ -122,7 +143,8 @@ class ToolBlogGeneratorService {
                 }, {
                     headers: {
                         'Authorization': `Bearer ${this.apiKey}`,
-                        'Content-Type': 'application/json'
+                        'Content-Type': 'application/json',
+                        'Host': hostname // Crucial when calling via IP
                     },
                     timeout: 120000 // 120s timeout for long generations
                 });
