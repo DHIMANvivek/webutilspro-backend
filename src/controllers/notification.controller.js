@@ -467,15 +467,15 @@ const getFirebaseConfig = async (req, res) => {
             });
         }
 
-        // Return only necessary config for client
+        // Return configuration with fallbacks from environment variables
         res.json({
-            apiKey: project.firebaseConfig.apiKey,
-            authDomain: project.firebaseConfig.authDomain,
-            projectId: project.firebaseConfig.projectId,
-            storageBucket: project.firebaseConfig.storageBucket,
-            messagingSenderId: project.firebaseConfig.messagingSenderId,
-            appId: project.firebaseConfig.appId,
-            vapidKey: project.firebaseConfig.vapidKey,
+            apiKey: project.firebaseConfig?.apiKey || process.env.NEXT_PUBLIC_FIREBASE_API_KEY || '',
+            authDomain: project.firebaseConfig?.authDomain || process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || '',
+            projectId: project.firebaseConfig?.projectId || process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || '',
+            storageBucket: project.firebaseConfig?.storageBucket || process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || '',
+            messagingSenderId: project.firebaseConfig?.messagingSenderId || process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || '',
+            appId: project.firebaseConfig?.appId || process.env.NEXT_PUBLIC_FIREBASE_APP_ID || '',
+            vapidKey: project.firebaseConfig?.vapidKey || process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY || '',
         });
     } catch (error) {
         console.error('Error fetching Firebase config:', error);
