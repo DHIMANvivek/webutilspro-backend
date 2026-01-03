@@ -237,9 +237,18 @@ class MediaController {
 
     async createToolBlogPost(tool, imageUrl) {
         const slug = `how-to-use-${tool.id}-pro-guide`;
+        const content = `
+            <div class="prose dark:prose-invert max-w-none">
+                <img src="${imageUrl}" alt="${tool.name}" class="w-full h-[400px] object-cover rounded-2xl shadow-xl mb-12" />
+                <h2 class="text-3xl font-bold mt-12 mb-6">Mastering ${tool.name}</h2>
+                <p>The ${tool.name} is a powerful addition to your workflow. Use it to ${tool.description.toLowerCase()}.</p>
+            </div>
+        `;
+
         const existing = await BlogPost.findOne({ slug });
         if (existing) {
             existing.mainImage = imageUrl;
+            existing.content = content; // Refresh content to update internal image links
             return await existing.save();
         }
 
@@ -248,13 +257,7 @@ class MediaController {
             slug: slug,
             mainImage: imageUrl,
             excerpt: `Learn how to leverage our professional ${tool.name} to accelerate your development workflow.`,
-            content: `
-                <div class="prose dark:prose-invert max-w-none">
-                    <img src="${imageUrl}" alt="${tool.name}" class="w-full h-[400px] object-cover rounded-2xl shadow-xl mb-12" />
-                    <h2 class="text-3xl font-bold mt-12 mb-6">Mastering ${tool.name}</h2>
-                    <p>The ${tool.name} is a powerful addition to your workflow. Use it to ${tool.description.toLowerCase()}.</p>
-                </div>
-            `,
+            content: content,
             sourceDomain: 'webutilspro.com',
             originalUrl: `https://webutilspro.com/tools/${tool.id}`,
             tags: ['Tools', 'Development', tool.name.split(' ')[0]],
