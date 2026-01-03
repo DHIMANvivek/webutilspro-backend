@@ -6,6 +6,7 @@ const notificationController = require('../controllers/notification.controller')
 router.post('/projects', notificationController.createProject);
 router.get('/projects', notificationController.getProjects);
 router.get('/projects/:projectId', notificationController.getProject);
+router.put('/projects/:projectId', notificationController.updateProject);
 
 // Public routes for widget
 router.get('/config', notificationController.getFirebaseConfig);
