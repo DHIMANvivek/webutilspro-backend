@@ -16,7 +16,15 @@ const toolMediaJobSchema = new mongoose.Schema({
         enum: ['PENDING', 'COMPLETED', 'FAILED'],
         default: 'PENDING'
     },
+    type: {
+        type: String,
+        enum: ['IMAGE', 'VIDEO'],
+        default: 'IMAGE'
+    },
     imageUrl: {
+        type: String
+    },
+    videoUrl: {
         type: String
     },
     token: {

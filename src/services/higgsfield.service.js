@@ -33,6 +33,67 @@ class HiggsfieldService {
     }
 
     /**
+     * Initiate a video generation job.
+     */
+    async initiateVideoGeneration(tool, startImageUrl, options = {}) {
+        const token = (options.token || process.env.HIGGSFIELD_TOKEN || '').replace(/^Bearer\s+/i, '').trim();
+        const cookies = (options.cookies || process.env.HIGGSFIELD_COOKIES || '').trim();
+
+        if (!token) throw new Error('Higgsfield Bearer token is missing');
+
+        // Explainer prompt based on tool details
+        const prompt = `A 10-second cinematic, professional explainer video for the "${tool.name}" developer tool. 
+        Focus strictly on showing the core feature: ${tool.description.toLowerCase()}. 
+        The video should feature a high-end, futuristic coding environment with fluid UI transitions, neon-accented syntax highlighting, and smooth motion graphics. 
+        Display a clear demonstration of ${tool.name} in action, optimizing a developer's workflow. 
+        IMPORTANT: Include a subtle, elegant "webutilspro.com" watermark at the bottom center of the video throughout the entire duration. 
+        Narrate the benefit of using this tool for modern software development.`;
+
+        const payload = {
+            params: {
+                seed: Math.floor(Math.random() * 1000000),
+                duration: 10, // User requested 10 seconds
+                batch_size: 1,
+                prompt: prompt,
+                sound: true,
+                medias: startImageUrl ? [
+                    {
+                        data: {
+                            type: "image_job",
+                            url: startImageUrl
+                        },
+                        role: "start_image"
+                    }
+                ] : [],
+                slow_motion: false,
+                presets: [],
+                aspect_ratio: "16:9",
+                height: 1080,
+                width: 1920
+            }
+        };
+
+        const response = await axios.post(`${this.baseUrl}/jobs/v2/cinematic_studio_video`, payload, {
+            headers: {
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json',
+                'Accept': '*/*',
+                'Origin': 'https://higgsfield.ai',
+                'Cookie': cookies || ''
+            }
+        });
+
+        const jobId = response.data.id || response.data.job_id;
+
+        if (!jobId) {
+            console.error('Failed to extract jobId from video response:', response.data);
+            throw new Error('Failed to get video job ID from Higgsfield');
+        }
+
+        return jobId;
+    }
+
+    /**
      * Just trigger the generation and return the job ID.
      * Use this for batch operations.
      */

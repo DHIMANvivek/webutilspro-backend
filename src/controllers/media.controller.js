@@ -73,6 +73,41 @@ class MediaController {
     }
 
     /**
+     * Start all video jobs immediately
+     */
+    async generateAllVideos(req, res) {
+        const { token, cookies } = req.body;
+        const results = [];
+
+        for (const tool of TOOLS_LIST) {
+            try {
+                // Find existing thumbnail to use as start image
+                const imageJob = await ToolMediaJob.findOne({ toolId: tool.id, type: 'IMAGE', status: 'COMPLETED' });
+                const startImageUrl = imageJob ? imageJob.imageUrl : null;
+
+                // 1. Initiate on Higgsfield
+                const jobId = await HiggsfieldService.initiateVideoGeneration(tool, startImageUrl, { token, cookies });
+
+                // 2. Save Tracking record
+                await ToolMediaJob.create({
+                    toolId: tool.id,
+                    jobId: jobId,
+                    status: 'PENDING',
+                    type: 'VIDEO',
+                    token,
+                    cookies
+                });
+
+                results.push({ tool: tool.id, jobId, status: 'INITIATED' });
+            } catch (error) {
+                results.push({ tool: tool.id, status: 'FAILED', error: error.message });
+            }
+        }
+
+        return res.json({ message: 'All video generations initiated', results });
+    }
+
+    /**
      * Get status of all active/recent jobs
      */
     async getActiveJobs(req, res) {
@@ -88,12 +123,13 @@ class MediaController {
             const completedJobs = await ToolMediaJob.find({ status: 'COMPLETED' });
 
             const toolsWithImages = TOOLS_LIST.map(tool => {
-                const job = completedJobs.find(j => j.toolId === tool.id);
-                let imageUrl = job ? job.imageUrl : null;
+                const imageJob = completedJobs.find(j => j.toolId === tool.id && j.type === 'IMAGE');
+                const videoJob = completedJobs.find(j => j.toolId === tool.id && j.type === 'VIDEO');
 
                 return {
                     ...tool,
-                    imageUrl
+                    imageUrl: imageJob ? imageJob.imageUrl : null,
+                    videoUrl: videoJob ? videoJob.videoUrl : null
                 };
             });
 
@@ -122,16 +158,22 @@ class MediaController {
 
                 if (status === 'COMPLETED' || status === 'SUCCEEDED' || url) {
                     job.status = 'COMPLETED';
-                    job.imageUrl = url;
+                    if (job.type === 'VIDEO') {
+                        job.videoUrl = url;
+                    } else {
+                        job.imageUrl = url;
+                    }
                     await job.save();
 
-                    // Create/Update Blog Post
-                    const tool = TOOLS_LIST.find(t => t.id === job.toolId);
-                    if (tool) {
-                        await this.createToolBlogPost(tool, url);
+                    // For images, we update the blog post. For videos, we just save the URL for now.
+                    if (job.type === 'IMAGE') {
+                        const tool = TOOLS_LIST.find(t => t.id === job.toolId);
+                        if (tool) {
+                            await this.createToolBlogPost(tool, url);
+                        }
                     }
 
-                    results.push({ tool: job.toolId, status: 'COMPLETED', url });
+                    results.push({ tool: job.toolId, type: job.type, status: 'COMPLETED', url });
                 } else if (status === 'FAILED' || status === 'ERROR') {
                     job.status = 'FAILED';
                     job.error = 'Higgsfield reported failure';
@@ -209,6 +251,36 @@ class MediaController {
             return res.json({ message: 'Generation initiated', jobId });
         } catch (error) {
             console.error(`Generation Initiation Error [${toolId}]:`, error.response?.data || error.message);
+            return res.status(500).json({ error: error.message, details: error.response?.data });
+        }
+    }
+
+    async generateSingleToolVideo(req, res) {
+        const { toolId } = req.params;
+        const { token, cookies } = req.body;
+        const tool = TOOLS_LIST.find(t => t.id === toolId);
+
+        if (!tool) return res.status(404).json({ error: 'Tool not found' });
+
+        try {
+            // Find existing thumbnail to use as start image
+            const imageJob = await ToolMediaJob.findOne({ toolId: tool.id, type: 'IMAGE', status: 'COMPLETED' });
+            const startImageUrl = imageJob ? imageJob.imageUrl : null;
+
+            const jobId = await HiggsfieldService.initiateVideoGeneration(tool, startImageUrl, { token, cookies });
+
+            await ToolMediaJob.create({
+                toolId,
+                jobId,
+                status: 'PENDING',
+                type: 'VIDEO',
+                token,
+                cookies
+            });
+
+            return res.json({ message: 'Video generation initiated', jobId });
+        } catch (error) {
+            console.error(`Video Generation Initiation Error [${toolId}]:`, error.response?.data || error.message);
             return res.status(500).json({ error: error.message, details: error.response?.data });
         }
     }
