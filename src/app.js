@@ -94,10 +94,31 @@ if (!process.env.MONGODB_URI) {
 // Security & Middleware
 app.set('trust proxy', 1); // Trust first proxy (Nginx)
 app.use(helmet());
-app.use(cors({
-    origin: ALLOWED_ORIGINS,
-    credentials: true
-}));
+
+// Dynamic CORS configuration
+app.use((req, res, next) => {
+    // Public notification endpoints should allow any origin
+    const publicNotificationPaths = [
+        '/api/notifications/config',
+        '/api/notifications/subscribe',
+        '/api/notifications/unsubscribe',
+        '/api/notifications/track-click'
+    ];
+
+    if (publicNotificationPaths.some(path => req.path.startsWith(path))) {
+        // Allow any origin for public notification routes
+        cors({
+            origin: true, // Echoes the request origin
+            credentials: true
+        })(req, res, next);
+    } else {
+        // Restrictive CORS for other routes
+        cors({
+            origin: ALLOWED_ORIGINS,
+            credentials: true
+        })(req, res, next);
+    }
+});
 
 // Session middleware (BEFORE routes)
 app.use(session(sessionConfig));
