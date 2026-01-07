@@ -38,7 +38,8 @@ const TOOLS_LIST = [
     { id: 'http-headers-analyzer', name: 'HTTP Headers Analyzer', description: 'Analyze website security headers and get a security grade.' },
     { id: 'push-notifications', name: 'Push Notifications', description: 'Add web push notifications to your site with powerful management dashboard.' },
     { id: 'woocommerce', name: 'WooCommerce', description: 'Secure store management with AI chat and full CRUD features.' },
-    { id: 'mcp-tester', name: 'MCP Tool Tester', description: 'Test and debug Model Context Protocol servers in a live sandbox.' }
+    { id: 'mcp-tester', name: 'MCP Tool Tester', description: 'Test and debug Model Context Protocol servers in a live sandbox.' },
+    { id: 'schema-forge', name: 'Schema-Forge', description: 'Transform raw JSON into production-ready software components instantly.' }
 ];
 
 class MediaController {
