@@ -214,17 +214,38 @@ class GitLabService {
      */
     async analyzeRepository(userId, accessToken, projectId, branch = 'main') {
         try {
-            const [commits, mrs] = await Promise.all([
+            // Fetch project metadata first
+            const projectResp = await axios.get(`${this.baseUrl}/projects/${encodeURIComponent(projectId)}`, {
+                headers: { Authorization: `Bearer ${accessToken}` },
+                params: { statistics: true }
+            });
+            const project = projectResp.data;
+
+            const [commits, mrs, branches] = await Promise.all([
                 this.getCommits(userId, accessToken, projectId, branch),
-                this.getPullRequests(userId, accessToken, projectId)
+                this.getPullRequests(userId, accessToken, projectId),
+                this.getBranches(userId, accessToken, projectId)
             ]);
 
             const commitAnalysis = gitAnalysisService.analyzeCommits(commits);
             const prAnalysis = gitAnalysisService.analyzePullRequests(mrs);
+            const branchAnalysis = gitAnalysisService.analyzeBranches(branches);
 
             return {
+                repository: {
+                    name: project.name,
+                    fullName: project.path_with_namespace,
+                    description: project.description,
+                    stars: project.star_count,
+                    forks: project.forks_count,
+                    language: project.statistics?.languages?.[0]?.name || project.topic_list?.[0] || 'N/A', // Simple fallback
+                    createdAt: project.created_at,
+                    updatedAt: project.last_activity_at,
+                    defaultBranch: project.default_branch
+                },
                 commits: commitAnalysis,
                 pullRequests: prAnalysis,
+                branches: branchAnalysis,
                 analyzedAt: new Date().toISOString(),
                 platform: 'gitlab'
             };
@@ -268,19 +289,55 @@ class GitLabService {
                         deletions: c.stats?.deletions || 0,
                         total: c.stats?.total || 0
                     },
-                    files: diffs.map(d => ({
-                        filename: d.new_path,
-                        status: d.new_file ? 'added' : (d.deleted_file ? 'removed' : 'modified'),
-                        additions: 0, // GitLab diff doesn't give counts per file easily without more API calls
-                        deletions: 0,
-                        patch: d.diff
-                    })),
+                    files: diffs.map(d => {
+                        const { additions, deletions } = this._parseDiff(d.diff);
+                        return {
+                            filename: d.new_path,
+                            status: d.new_file ? 'added' : (d.deleted_file ? 'removed' : 'modified'),
+                            additions,
+                            deletions,
+                            patch: d.diff
+                        };
+                    }),
                     parents: c.parent_ids.map(id => ({ sha: id })),
                     html_url: `${this.baseUrl.replace('/api/v4', '')}/projects/${projectId}/commit/${c.id}`
                 };
             },
             3600
         );
+    }
+
+    /**
+     * Parse unified diff to get additions and deletions
+     * @private
+     */
+    _parseDiff(diff) {
+        let additions = 0;
+        let deletions = 0;
+        if (!diff) return { additions, deletions };
+
+        const lines = diff.split('\n');
+        for (const line of lines) {
+            if (line.startsWith('+') && !line.startsWith('+++')) {
+                additions++;
+            } else if (line.startsWith('-') && !line.startsWith('---')) {
+                deletions++;
+            }
+        }
+        return { additions, deletions };
+    }
+
+    /**
+     * Get branch info for GitLab (mirroring GitHub Service structure)
+     */
+    async getBranches(userId, accessToken, projectId) {
+        const cacheKey = `gitlab:branches:${projectId}`;
+        return await GitCache.getOrSet(userId, cacheKey, async () => {
+            const response = await axios.get(`${this.baseUrl}/projects/${encodeURIComponent(projectId)}/repository/branches`, {
+                headers: { Authorization: `Bearer ${accessToken}` }
+            });
+            return response.data;
+        }, 3600);
     }
 }
 
