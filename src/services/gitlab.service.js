@@ -54,8 +54,9 @@ class GitLabService {
 
             return response.data;
         } catch (error) {
-            console.error('GitLab OAuth error:', error.response?.data || error.message);
-            const detail = error.response?.data?.error_description || error.message;
+            const errorData = error.response?.data;
+            console.error('GitLab OAuth error:', errorData || error.message);
+            const detail = errorData?.error_description || errorData?.message || error.message;
             throw new Error(`Failed to authenticate with GitLab: ${detail}`);
         }
     }
@@ -164,7 +165,7 @@ class GitLabService {
                         }
                     },
                     parents: c.parent_ids.map(id => ({ sha: id })),
-                    html_url: `${this.baseUrl.replace('/api/v4', '')}/projects/${projectId}/commit/${c.id}`
+                    html_url: `https://gitlab.com/${encodeURIComponent(projectId)}/-/commit/${c.id}`
                 }));
             },
             3600
@@ -188,7 +189,7 @@ class GitLabService {
                             Authorization: `Bearer ${accessToken}`
                         },
                         params: {
-                            state: state === 'all' ? 'opened,closed,merged' : (state === 'open' ? 'opened' : state),
+                            state: state === 'all' ? 'all' : (state === 'open' ? 'opened' : state),
                             per_page: 50
                         }
                     }
@@ -250,8 +251,10 @@ class GitLabService {
                 platform: 'gitlab'
             };
         } catch (error) {
-            console.error('GitLab analysis error:', error.message);
-            throw new Error('Failed to analyze GitLab project');
+            const errorData = error.response?.data;
+            console.error('GitLab analysis error:', errorData || error.message);
+            const detail = errorData?.message || errorData?.error || error.message;
+            throw new Error(`Failed to analyze GitLab project: ${detail}`);
         }
     }
 
@@ -300,7 +303,7 @@ class GitLabService {
                         };
                     }),
                     parents: c.parent_ids.map(id => ({ sha: id })),
-                    html_url: `${this.baseUrl.replace('/api/v4', '')}/projects/${projectId}/commit/${c.id}`
+                    html_url: `https://gitlab.com/${encodeURIComponent(projectId)}/-/commit/${c.id}`
                 };
             },
             3600
