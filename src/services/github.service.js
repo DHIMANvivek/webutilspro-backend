@@ -217,6 +217,71 @@ class GitHubService {
     }
 
     /**
+     * Get details for a single commit
+     * @param {string} userId - GitHub user ID
+     * @param {string} accessToken - GitHub access token
+     * @param {string} owner - Repository owner
+     * @param {string} repo - Repository name
+     * @param {string} ref - Commit SHA or branch/tag name
+     * @returns {Promise<Object>} Commit details
+     */
+    async getCommitDetails(userId, accessToken, owner, repo, ref) {
+        const cacheKey = `commit_details:${owner}:${repo}:${ref}`;
+
+        return await GitCache.getOrSet(
+            userId,
+            cacheKey,
+            async () => {
+                const response = await axios.get(
+                    `${this.baseUrl}/repos/${owner}/${repo}/commits/${ref}`,
+                    {
+                        headers: {
+                            Authorization: `Bearer ${accessToken}`,
+                            Accept: 'application/vnd.github.v3+json'
+                        }
+                    }
+                );
+
+                return response.data;
+            },
+            3600 // 1 hour cache
+        );
+    }
+
+    /**
+     * Compare two commits
+     * @param {string} userId - GitHub user ID
+     * @param {string} accessToken - GitHub access token
+     * @param {string} owner - Repository owner
+     * @param {string} repo - Repository name
+     * @param {string} base - Base commit SHA or ref
+     * @param {string} head - Head commit SHA or ref
+     * @returns {Promise<Object>} Comparison results
+     */
+    async compareCommits(userId, accessToken, owner, repo, base, head) {
+        const cacheKey = `compare:${owner}:${repo}:${base}:${head}`;
+
+        return await GitCache.getOrSet(
+            userId,
+            cacheKey,
+            async () => {
+                const response = await axios.get(
+                    `${this.baseUrl}/repos/${owner}/${repo}/compare/${base}...${head}`,
+                    {
+                        headers: {
+                            Authorization: `Bearer ${accessToken}`,
+                            Accept: 'application/vnd.github.v3+json'
+                        }
+                    }
+                );
+
+                return response.data;
+            },
+            3600 // 1 hour cache
+        );
+    }
+
+    /**
      * Get repository details
      * @param {string} userId - GitHub user ID
      * @param {string} accessToken - GitHub access token

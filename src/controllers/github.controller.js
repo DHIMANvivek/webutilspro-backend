@@ -155,19 +155,65 @@ exports.getCommits = async (req, res) => {
         const { branch = 'main', per_page = 100 } = req.query;
         const { accessToken, user } = req.session.github;
 
-        const commits = await githubService.getCommits(
-            user.id,
-            accessToken,
-            owner,
-            repo,
-            branch,
-            parseInt(per_page)
-        );
-
         res.json(commits);
     } catch (error) {
         console.error('Get commits error:', error);
         res.status(500).json({ error: 'Failed to fetch commits' });
+    }
+};
+
+/**
+ * Get single commit details
+ */
+exports.getCommitDetails = async (req, res) => {
+    try {
+        if (!req.session.github) {
+            return res.status(401).json({ error: 'Not authenticated' });
+        }
+
+        const { owner, repo, ref } = req.params;
+        const { accessToken, user } = req.session.github;
+
+        const commitDetails = await githubService.getCommitDetails(
+            user.id,
+            accessToken,
+            owner,
+            repo,
+            ref
+        );
+
+        res.json(commitDetails);
+    } catch (error) {
+        console.error('Get commit details error:', error);
+        res.status(500).json({ error: 'Failed to fetch commit details' });
+    }
+};
+
+/**
+ * Compare two commits
+ */
+exports.compareCommits = async (req, res) => {
+    try {
+        if (!req.session.github) {
+            return res.status(401).json({ error: 'Not authenticated' });
+        }
+
+        const { owner, repo, base, head } = req.params;
+        const { accessToken, user } = req.session.github;
+
+        const comparison = await githubService.compareCommits(
+            user.id,
+            accessToken,
+            owner,
+            repo,
+            base,
+            head
+        );
+
+        res.json(comparison);
+    } catch (error) {
+        console.error('Compare commits error:', error);
+        res.status(500).json({ error: 'Failed to compare commits' });
     }
 };
 
