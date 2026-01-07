@@ -30,24 +30,33 @@ class GitLabService {
      */
     async exchangeCodeForToken(code) {
         try {
+            if (!this.clientId || !this.clientSecret) {
+                throw new Error('GitLab OAuth credentials (ID or Secret) are missing in environment variables');
+            }
+
+            const params = new URLSearchParams();
+            params.append('client_id', this.clientId);
+            params.append('client_secret', this.clientSecret);
+            params.append('code', code);
+            params.append('grant_type', 'authorization_code');
+            params.append('redirect_uri', this.callbackUrl);
+
             const response = await axios.post(
                 'https://gitlab.com/oauth/token',
+                params.toString(),
                 {
-                    client_id: this.clientId,
-                    client_secret: this.clientSecret,
-                    code,
-                    grant_type: 'authorization_code',
-                    redirect_uri: this.callbackUrl
-                },
-                {
-                    headers: { Accept: 'application/json' }
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'Accept': 'application/json'
+                    }
                 }
             );
 
             return response.data;
         } catch (error) {
             console.error('GitLab OAuth error:', error.response?.data || error.message);
-            throw new Error('Failed to authenticate with GitLab');
+            const detail = error.response?.data?.error_description || error.message;
+            throw new Error(`Failed to authenticate with GitLab: ${detail}`);
         }
     }
 
