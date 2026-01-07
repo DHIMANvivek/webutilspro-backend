@@ -25,6 +25,7 @@ const blogGenerator = require('./services/blog-generator.service'); // [NEW] Aut
 const mediaRoutes = require('./routes/media.routes'); // [NEW] AI Media Generator
 const githubRoutes = require('./routes/github.routes'); // [NEW] Git Insights
 const gitlabRoutes = require('./routes/gitlab.routes'); // [NEW] GitLab Integration
+const qrcodeRoutes = require('./routes/qrcode.routes'); // [NEW] Image to QR Feature
 
 const http = require('http');
 const socketIo = require('socket.io');
@@ -140,7 +141,8 @@ app.use('/uploads', express.static(path.join(__dirname, '../public/uploads')));
 const uploadDirs = [
     path.join(__dirname, '../public/uploads'),
     path.join(__dirname, '../public/uploads/tools'),
-    path.join(__dirname, '../public/uploads/blog')
+    path.join(__dirname, '../public/uploads/blog'),
+    path.join(__dirname, '../public/uploads/qrcodes')
 ];
 
 uploadDirs.forEach(dir => {
@@ -164,6 +166,7 @@ app.use('/api/notifications', notificationRoutes); // [NEW] Push Notifications
 app.use('/api/media', mediaRoutes); // [NEW] AI Media Generator
 app.use('/api/github', githubRoutes); // [NEW] Git Insights
 app.use('/api/gitlab', gitlabRoutes); // [NEW] GitLab Integration
+app.use('/api/qrcode', qrcodeRoutes); // [NEW] Image to QR Feature
 
 // Root endpoint
 app.get('/', (req, res) => {
