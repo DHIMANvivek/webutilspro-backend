@@ -29,12 +29,19 @@ exports.handleCallback = async (req, res) => {
             return res.status(400).json({ error: 'Missing OAuth code' });
         }
 
+        console.log('[GitHub OAuth] Callback received, exchanging code for token...');
+
         // Exchange code for token
         const tokenData = await githubService.exchangeCodeForToken(code);
         const accessToken = tokenData.access_token;
 
         // Get user info
         const user = await githubService.getAuthenticatedUser(accessToken);
+
+        console.log('[GitHub OAuth] User authenticated:', {
+            login: user.login,
+            id: user.id
+        });
 
         // Store in session
         req.session.github = {
@@ -49,9 +56,20 @@ exports.handleCallback = async (req, res) => {
             }
         };
 
-        // Redirect to frontend with success
-        const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
-        res.redirect(`${frontendUrl}/tools/git-insights?auth=success`);
+        // Save session explicitly before redirect
+        req.session.save((err) => {
+            if (err) {
+                console.error('[GitHub OAuth] Session save error:', err);
+                const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+                return res.redirect(`${frontendUrl}/tools/git-insights?auth=error`);
+            }
+
+            console.log('[GitHub OAuth] Session saved successfully, redirecting to frontend...');
+
+            // Redirect to frontend with success
+            const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
+            res.redirect(`${frontendUrl}/tools/git-insights?auth=success`);
+        });
     } catch (error) {
         console.error('OAuth callback error:', error);
         const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
@@ -64,6 +82,13 @@ exports.handleCallback = async (req, res) => {
  */
 exports.getStatus = (req, res) => {
     try {
+        console.log('[GitHub Auth] Status check:', {
+            hasSession: !!req.session,
+            hasGitHubSession: !!req.session?.github,
+            sessionID: req.sessionID,
+            cookies: req.headers.cookie
+        });
+
         if (req.session.github) {
             res.json({
                 authenticated: true,
