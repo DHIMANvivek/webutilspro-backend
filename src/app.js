@@ -135,7 +135,7 @@ app.use(morgan('dev'));
 app.use(logger);
 
 // Static files
-app.use('/uploads', express.static(path.join(__dirname, '../public/uploads')));
+app.use('/uploads', cors({ origin: ALLOWED_ORIGINS }), express.static(path.join(__dirname, '../public/uploads')));
 
 // Ensure upload directories exist
 const uploadDirs = [
