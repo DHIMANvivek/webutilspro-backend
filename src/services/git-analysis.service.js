@@ -137,6 +137,8 @@ class GitAnalysisService {
             const message = commit.commit?.message || commit.message || '';
             return {
                 ...this.analyzeCommitMessage(message),
+                sha: commit.sha,
+                parents: commit.parents || [],
                 author: commit.commit?.author?.name || commit.author || 'Unknown',
                 date: commit.commit?.author?.date || commit.date || new Date()
             };
