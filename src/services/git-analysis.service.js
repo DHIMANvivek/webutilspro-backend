@@ -289,7 +289,8 @@ class GitAnalysisService {
             totalBranches: branches.length,
             staleBranches,
             namingCompliance,
-            activeBranches: branches.length - staleBranches
+            activeBranches: branches.length - staleBranches,
+            allBranches: branches.map(b => b.name)
         };
     }
 }
