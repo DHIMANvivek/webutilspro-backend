@@ -23,6 +23,7 @@ const blogRoutes = require('./routes/blog.routes'); // [NEW]
 const notificationRoutes = require('./routes/notification.routes'); // [NEW] Push Notifications
 const blogGenerator = require('./services/blog-generator.service'); // [NEW] Auto-blogger
 const mediaRoutes = require('./routes/media.routes'); // [NEW] AI Media Generator
+const githubRoutes = require('./routes/github.routes'); // [NEW] Git Insights
 
 const http = require('http');
 const socketIo = require('socket.io');
@@ -160,6 +161,7 @@ app.use('/api/contact', contactRoutes);
 app.use('/api/blog', blogRoutes); // [NEW]
 app.use('/api/notifications', notificationRoutes); // [NEW] Push Notifications
 app.use('/api/media', mediaRoutes); // [NEW] AI Media Generator
+app.use('/api/github', githubRoutes); // [NEW] Git Insights
 
 // Root endpoint
 app.get('/', (req, res) => {
