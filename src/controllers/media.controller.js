@@ -39,7 +39,8 @@ const TOOLS_LIST = [
     { id: 'push-notifications', name: 'Push Notifications', description: 'Add web push notifications to your site with powerful management dashboard.' },
     { id: 'woocommerce', name: 'WooCommerce', description: 'Secure store management with AI chat and full CRUD features.' },
     { id: 'mcp-tester', name: 'MCP Tool Tester', description: 'Test and debug Model Context Protocol servers in a live sandbox.' },
-    { id: 'schema-forge', name: 'Schema-Forge', description: 'Transform raw JSON into production-ready software components instantly.' }
+    { id: 'schema-forge', name: 'Schema-Forge', description: 'Transform raw JSON into production-ready software components instantly.' },
+    { id: 'iso-architect', name: 'ISO-Architect', description: 'Design stunning 3D isometric architecture diagrams with animated data flows.' }
 ];
 
 class MediaController {

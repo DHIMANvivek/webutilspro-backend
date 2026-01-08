@@ -26,6 +26,8 @@ const mediaRoutes = require('./routes/media.routes'); // [NEW] AI Media Generato
 const githubRoutes = require('./routes/github.routes'); // [NEW] Git Insights
 const gitlabRoutes = require('./routes/gitlab.routes'); // [NEW] GitLab Integration
 const qrcodeRoutes = require('./routes/qrcode.routes'); // [NEW] Image to QR Feature
+const toolsRoutes = require('./routes/tools.routes'); // [NEW] ISO-Architect infrastructure status
+const webhookRoutes = require('./routes/webhook.routes'); // [NEW] Webhook Inspector
 
 const http = require('http');
 const socketIo = require('socket.io');
@@ -87,6 +89,8 @@ io.on('connection', (socket) => {
         console.log('Client disconnected:', socket.id);
     });
 });
+
+app.set('socketio', io);
 
 // Connect to MongoDB
 if (!process.env.MONGODB_URI) {
@@ -167,6 +171,8 @@ app.use('/api/media', mediaRoutes); // [NEW] AI Media Generator
 app.use('/api/github', githubRoutes); // [NEW] Git Insights
 app.use('/api/gitlab', gitlabRoutes); // [NEW] GitLab Integration
 app.use('/api/qrcode', qrcodeRoutes); // [NEW] Image to QR Feature
+app.use('/api/tools', toolsRoutes); // [NEW] ISO-Architect infrastructure status
+app.use('/api/webhooks', webhookRoutes); // [NEW] Webhook Inspector
 
 // Root endpoint
 app.get('/', (req, res) => {
