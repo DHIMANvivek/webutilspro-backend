@@ -29,8 +29,8 @@ const gitCacheSchema = new mongoose.Schema({
     // Expiration timestamp
     expiresAt: {
         type: Date,
-        required: true,
-        index: true
+        required: true
+        // Note: TTL index is defined separately below (line ~43)
     }
 }, {
     timestamps: true // Adds createdAt and updatedAt

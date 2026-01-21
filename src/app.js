@@ -139,20 +139,31 @@ app.use(morgan('dev'));
 app.use(logger);
 
 // Static files
-app.use('/uploads', cors({ origin: ALLOWED_ORIGINS }), express.static(path.join(__dirname, '../public/uploads')));
+// In Lambda, use /tmp for writable storage; in development, use local paths
+const isLambda = !!process.env.AWS_EXECUTION_ENV || !!process.env.LAMBDA_TASK_ROOT;
+const uploadBaseDir = isLambda ? '/tmp/uploads' : path.join(__dirname, '../public/uploads');
+
+console.log(`[Config] Upload Directory: ${uploadBaseDir} (Lambda: ${isLambda})`);
+
+app.use('/uploads', cors({ origin: ALLOWED_ORIGINS }), express.static(uploadBaseDir));
 
 // Ensure upload directories exist
 const uploadDirs = [
-    path.join(__dirname, '../public/uploads'),
-    path.join(__dirname, '../public/uploads/tools'),
-    path.join(__dirname, '../public/uploads/blog'),
-    path.join(__dirname, '../public/uploads/qrcodes')
+    uploadBaseDir,
+    path.join(uploadBaseDir, 'tools'),
+    path.join(uploadBaseDir, 'blog'),
+    path.join(uploadBaseDir, 'qrcodes')
 ];
 
 uploadDirs.forEach(dir => {
-    if (!fs.existsSync(dir)) {
-        fs.mkdirSync(dir, { recursive: true });
-        console.log(`Created directory: ${dir}`);
+    try {
+        if (!fs.existsSync(dir)) {
+            fs.mkdirSync(dir, { recursive: true });
+            console.log(`✅ Created directory: ${dir}`);
+        }
+    } catch (error) {
+        console.error(`⚠️  Failed to create directory ${dir}:`, error.message);
+        // Don't crash the app, just log the error
     }
 });
 

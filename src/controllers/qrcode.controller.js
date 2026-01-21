@@ -20,7 +20,12 @@ class QRCodeController {
             const buffer = Buffer.from(base64Data, 'base64');
 
             // Ensure directory exists
-            const uploadDir = path.join(__dirname, '../../public/uploads/qrcodes');
+            // In Lambda, use /tmp for writable storage
+            const isLambda = !!process.env.AWS_EXECUTION_ENV || !!process.env.LAMBDA_TASK_ROOT;
+            const uploadDir = isLambda
+                ? '/tmp/uploads/qrcodes'
+                : path.join(__dirname, '../../public/uploads/qrcodes');
+
             if (!fs.existsSync(uploadDir)) {
                 fs.mkdirSync(uploadDir, { recursive: true });
             }
