@@ -19,7 +19,9 @@ module.exports = {
         'http://localhost:3000',
         'https://webutilspro.com',
         'https://www.webutilspro.com',
-        'https://api.webutilspro.com'
+        'https://api.webutilspro.com',
+        'https://webutilspro-backend.vercel.app',
+        'https://webutilspro-backend-git-main-dhimanviveks-projects.vercel.app'
     ].filter((v, i, a) => a.indexOf(v) === i) // Dedupe
 };
 
