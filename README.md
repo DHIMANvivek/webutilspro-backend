@@ -145,7 +145,7 @@ Default: 10 requests per minute per IP address to prevent abuse.
 ```nginx
 server {
     listen 80;
-    server_name api.webutilspro.com;
+    server_name webutilspro-backend.vercel.app;
     
     location / {
         proxy_pass http://localhost:5000;
