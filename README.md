@@ -86,6 +86,8 @@ CACHE_TTL=3600
 
 For deployments behind a reverse proxy, make sure the proxy forwards `X-Forwarded-Proto` so secure cookies are recognized correctly.
 
+For MCP connections, the `POST /api/mcp/connect` response now includes a `sessionId` field. If browser cookies are unavailable in production, send that value back on later MCP requests as the `X-MCP-Session-Id` header or `sessionId` field.
+
 ## API Endpoints
 
 ### Health Check

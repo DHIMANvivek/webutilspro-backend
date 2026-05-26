@@ -3,11 +3,23 @@ const mcpService = require('../services/mcp.service');
 const aiService = require('../services/transformer-ai.service');
 
 function resolveMcpSessionKey(req) {
-    return req.get('x-mcp-session-id')
+    const explicitSessionId = req.get('x-mcp-session-id')
         || req.body?.sessionId
-        || req.query?.sessionId
-        || req.session?.mcpSessionId
-        || req.sessionID;
+        || req.query?.sessionId;
+
+    if (explicitSessionId) {
+        return explicitSessionId;
+    }
+
+    if (req.headers.cookie || req.session?.mcpSessionId) {
+        return req.session?.mcpSessionId || req.sessionID;
+    }
+
+    const origin = req.headers.origin || 'no-origin';
+    const forwardedFor = req.headers['x-forwarded-for'] || req.ip || 'no-ip';
+    const userAgent = req.headers['user-agent'] || 'no-ua';
+
+    return `${origin}|${forwardedFor}|${userAgent}`;
 }
 
 /**
