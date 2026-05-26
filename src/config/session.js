@@ -1,5 +1,14 @@
 const MongoStore = require('connect-mongo').default;
 
+const isProduction = process.env.NODE_ENV === 'production';
+const configuredSecure = process.env.SESSION_COOKIE_SECURE;
+const cookieSecure = configuredSecure !== undefined
+    ? configuredSecure === 'true'
+    : (isProduction ? 'auto' : false);
+
+const cookieSameSite = process.env.COOKIE_SAME_SITE
+    || (isProduction ? 'none' : 'lax');
+
 /**
  * Session configuration
  * Configured to use MongoStore to prevent memory leaks in production
@@ -16,27 +25,18 @@ const sessionConfig = {
         autoRemove: 'native' // Uses MongoDB's TTL index to auto-remove expired sessions
     }),
     cookie: {
-        // Shared domain removed/commented out to allow direct cross-site requests (host-only cookie)
-        // domain: process.env.SESSION_DOMAIN || '.webutilspro.com',
+        // Set SESSION_DOMAIN (for example, `.webutilspro.com`) when the frontend and API
+        // need to share the cookie across subdomains.
+        domain: process.env.SESSION_DOMAIN || undefined,
 
-        // CONDITIONAL SECURE:
-        // If SESSION_COOKIE_SECURE is set, use it.
-        // true if production, false if development.
-        secure: process.env.SESSION_COOKIE_SECURE !== undefined
-            ? process.env.SESSION_COOKIE_SECURE === 'true'
-            : process.env.NODE_ENV === 'production',
+        // Use secure cookies automatically in production when the proxy marks the request as HTTPS.
+        secure: cookieSecure,
 
         httpOnly: process.env.SESSION_COOKIE_HTTPONLY !== 'false',
         maxAge: parseInt(process.env.SESSION_MAX_AGE) || 1800000,
 
-        // CONDITIONAL SAMESITE:
-        // If COOKIE_SAME_SITE is set, use it.
-        // If Secure is true -> use 'none' (for cross-site)
-        // If Secure is false (localhost) -> MUST use 'lax' (browsers reject 'none' without secure)
-        get sameSite() {
-            if (process.env.COOKIE_SAME_SITE) return process.env.COOKIE_SAME_SITE;
-            return this.secure ? 'none' : 'lax';
-        }
+        // Cross-site requests need SameSite=None in production; localhost keeps Lax.
+        sameSite: cookieSameSite,
     },
     // New name to break any stuck cache/state
     name: 'webutilspro_v2.sid',
@@ -48,6 +48,7 @@ console.log('[Config] Session Configuration:', {
     secure: sessionConfig.cookie.secure,
     httpOnly: sessionConfig.cookie.httpOnly,
     sameSite: sessionConfig.cookie.sameSite,
+    domain: sessionConfig.cookie.domain || 'host-only',
     nodeEnv: process.env.NODE_ENV,
     secureEnv: process.env.SESSION_COOKIE_SECURE
 });

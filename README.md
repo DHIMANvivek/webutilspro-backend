@@ -78,8 +78,13 @@ HUGGINGFACE_API_KEY=hf_xxxxxxxxxxxxx
 RATE_LIMIT_WINDOW_MS=60000
 RATE_LIMIT_MAX_REQUESTS=10
 ALLOWED_ORIGINS=http://localhost:3000,https://webutilspro.com
+SESSION_DOMAIN=.webutilspro.com
+SESSION_COOKIE_SECURE=true
+COOKIE_SAME_SITE=none
 CACHE_TTL=3600
 ```
+
+For deployments behind a reverse proxy, make sure the proxy forwards `X-Forwarded-Proto` so secure cookies are recognized correctly.
 
 ## API Endpoints
 

@@ -15,6 +15,8 @@ Run these commands on the server to install Node.js (v18+), Git, and PM2:
 apt update && apt upgrade -y
 
 # Install Git
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
 apt install git -y
 
 # Install Node.js (via NVM)
