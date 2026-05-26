@@ -2,6 +2,14 @@ const mcpService = require('../services/mcp.service');
 // Using transformer-based AI for intelligent tool selection
 const aiService = require('../services/transformer-ai.service');
 
+function resolveMcpSessionKey(req) {
+    return req.get('x-mcp-session-id')
+        || req.body?.sessionId
+        || req.query?.sessionId
+        || req.session?.mcpSessionId
+        || req.sessionID;
+}
+
 /**
  * MCP Controller
  * Handles MCP-related HTTP requests
@@ -21,7 +29,7 @@ exports.connect = async (req, res) => {
             });
         }
 
-        const sessionId = req.sessionID;
+        const sessionId = resolveMcpSessionKey(req);
 
         console.log('[MCP Controller] Connect - Session ID:', sessionId);
         console.log('[MCP Controller] Request Origin:', req.headers.origin);
@@ -40,6 +48,7 @@ exports.connect = async (req, res) => {
 
         // Store session marker to trigger Set-Cookie (required when saveUninitialized: false)
         req.session.mcpConnected = true;
+        req.session.mcpSessionId = sessionId;
         req.session.lastActivity = new Date().toISOString();
 
         // Explicitly save session to ensure it persists before responding
@@ -54,7 +63,11 @@ exports.connect = async (req, res) => {
             });
         });
 
-        res.json(result);
+        res.set('X-MCP-Session-Id', sessionId);
+        res.json({
+            ...result,
+            sessionId
+        });
     } catch (error) {
         console.error('[MCP Controller] Connect error:', error);
         res.status(500).json({
@@ -69,7 +82,7 @@ exports.connect = async (req, res) => {
  */
 exports.disconnect = async (req, res) => {
     try {
-        const sessionId = req.sessionID;
+        const sessionId = resolveMcpSessionKey(req);
         const result = await mcpService.disconnect(sessionId);
 
         res.json(result);
@@ -87,7 +100,7 @@ exports.disconnect = async (req, res) => {
  */
 exports.status = async (req, res) => {
     try {
-        const sessionId = req.sessionID;
+        const sessionId = resolveMcpSessionKey(req);
         const isConnected = mcpService.isConnected(sessionId);
 
         if (isConnected) {
@@ -115,7 +128,7 @@ exports.status = async (req, res) => {
  */
 exports.listTools = async (req, res) => {
     try {
-        const sessionId = req.sessionID;
+        const sessionId = resolveMcpSessionKey(req);
         console.log('[MCP Controller] List tools - Session ID:', sessionId);
         const tools = await mcpService.listTools(sessionId);
 
@@ -137,7 +150,7 @@ exports.listTools = async (req, res) => {
  */
 exports.listResources = async (req, res) => {
     try {
-        const sessionId = req.sessionID;
+        const sessionId = resolveMcpSessionKey(req);
         console.log('[MCP Controller] List resources - Session ID:', sessionId);
         const resources = await mcpService.listResources(sessionId);
 
@@ -159,7 +172,7 @@ exports.listResources = async (req, res) => {
  */
 exports.listPrompts = async (req, res) => {
     try {
-        const sessionId = req.sessionID;
+        const sessionId = resolveMcpSessionKey(req);
         console.log('[MCP Controller] List prompts - Session ID:', sessionId);
         const prompts = await mcpService.listPrompts(sessionId);
 
@@ -182,7 +195,7 @@ exports.listPrompts = async (req, res) => {
  */
 exports.getCapabilities = async (req, res) => {
     try {
-        const sessionId = req.sessionID;
+        const sessionId = resolveMcpSessionKey(req);
         console.log('[MCP Controller] Get capabilities - Session ID:', sessionId);
         console.log('[MCP Controller] Request Origin:', req.headers.origin);
         console.log('[MCP Controller] Request Cookies:', req.headers.cookie ? 'Present' : 'Missing');
@@ -224,7 +237,7 @@ exports.getCapabilities = async (req, res) => {
  */
 exports.executeTool = async (req, res) => {
     try {
-        const sessionId = req.sessionID;
+        const sessionId = resolveMcpSessionKey(req);
         const { toolName, arguments: toolArguments } = req.body;
 
         if (!toolName) {
@@ -258,7 +271,7 @@ exports.executeTool = async (req, res) => {
  */
 exports.readResource = async (req, res) => {
     try {
-        const sessionId = req.sessionID;
+        const sessionId = resolveMcpSessionKey(req);
         const { uri } = req.body;
 
         if (!uri) {
@@ -288,7 +301,7 @@ exports.readResource = async (req, res) => {
  */
 exports.executePrompt = async (req, res) => {
     try {
-        const sessionId = req.sessionID;
+        const sessionId = resolveMcpSessionKey(req);
         const { promptName, arguments: promptArguments } = req.body;
 
         if (!promptName) {
@@ -322,7 +335,7 @@ exports.executePrompt = async (req, res) => {
  */
 exports.chat = async (req, res) => {
     try {
-        const sessionId = req.sessionID;
+        const sessionId = resolveMcpSessionKey(req);
         const { message, history = [] } = req.body;
 
         if (!message) {
