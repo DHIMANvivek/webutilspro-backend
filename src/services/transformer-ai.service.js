@@ -2,6 +2,9 @@
  * Transformer-based AI Service
  * Optimized with LAZY LOADING to keep memory usage low on VPS
  */
+const fs = require('fs');
+const path = require('path');
+
 class TransformerAIService {
     constructor() {
         this.classifier = null;
@@ -21,6 +24,14 @@ class TransformerAIService {
         }
         env.allowLocalModels = true;
         env.useBrowserCache = false;
+        env.cacheDir = process.env.TRANSFORMERS_CACHE_DIR
+            || path.join('/tmp', 'webutilspro-transformers-cache');
+
+        try {
+            fs.mkdirSync(env.cacheDir, { recursive: true });
+        } catch (error) {
+            console.warn('[Transformer AI] Unable to pre-create cache directory:', error.message);
+        }
         this.isInitializedBase = true;
     }
 
@@ -144,7 +155,12 @@ class TransformerAIService {
         const lowerMsg = message.toLowerCase().trim();
 
         // Time heuristics (Public Server support)
-        if (lowerMsg === 'current time' || lowerMsg === 'time' || lowerMsg === 'now') {
+        if (
+            lowerMsg === 'current time'
+            || lowerMsg === 'time'
+            || lowerMsg === 'now'
+            || /\b(what(?:'s| is)? the time|tell me the time|what time is it|current time|local time|time now)\b/i.test(lowerMsg)
+        ) {
             const tool = availableTools.find(t => t.name === 'current_time');
             if (tool) return tool;
         }
