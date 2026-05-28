@@ -8,7 +8,7 @@ set -e  # Exit on error
 echo "🚀 Starting deployment..."
 
 # Navigate to backend directory
-cd /root/webutilspro-backend
+cd "${BACKEND_DIR:-$HOME/webutilspro-backend}"
 
 # Stash any local changes
 echo "📦 Stashing local changes..."
