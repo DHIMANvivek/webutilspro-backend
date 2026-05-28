@@ -29,8 +29,12 @@ jobs:
           # Install dependencies
           npm install --production
 
-          # Restart application via PM2
-          pm2 restart ecosystem.config.js --env production
+          # Start once, then restart by app name on future deploys
+          if pm2 describe webutilspro-api > /dev/null; then
+            pm2 restart webutilspro-api --update-env
+          else
+            pm2 start ecosystem.config.js --env production
+          fi
           
           # Save PM2 list
           pm2 save
