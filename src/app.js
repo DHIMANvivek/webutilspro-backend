@@ -28,6 +28,7 @@ const gitlabRoutes = require('./routes/gitlab.routes'); // [NEW] GitLab Integrat
 const qrcodeRoutes = require('./routes/qrcode.routes'); // [NEW] Image to QR Feature
 const toolsRoutes = require('./routes/tools.routes'); // [NEW] ISO-Architect infrastructure status
 const webhookRoutes = require('./routes/webhook.routes'); // [NEW] Webhook Inspector
+const otlpRoutes = require('./routes/otlp.routes'); // [NEW] OTLP Endpoint Inspector
 
 const http = require('http');
 const socketIo = require('socket.io');
@@ -184,6 +185,7 @@ app.use('/api/gitlab', gitlabRoutes); // [NEW] GitLab Integration
 app.use('/api/qrcode', qrcodeRoutes); // [NEW] Image to QR Feature
 app.use('/api/tools', toolsRoutes); // [NEW] ISO-Architect infrastructure status
 app.use('/api/webhooks', webhookRoutes); // [NEW] Webhook Inspector
+app.use('/api/otlp', otlpRoutes); // [NEW] OTLP Endpoint Inspector
 
 // Root endpoint
 app.get('/', (req, res) => {
