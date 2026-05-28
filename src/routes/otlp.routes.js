@@ -14,6 +14,7 @@ const rawOtlpBody = express.raw({
 router.post('/create', OtlpController.createBucket);
 router.get('/captures/:bucketId', OtlpController.getCaptures);
 router.delete('/captures/:bucketId', OtlpController.clearCaptures);
+router.post('/close/:bucketId', OtlpController.closeBucket);
 
 router.post('/receive/:bucketId', rawOtlpBody, OtlpController.receive);
 router.post('/receive/:bucketId/v1/traces', rawOtlpBody, OtlpController.receive);

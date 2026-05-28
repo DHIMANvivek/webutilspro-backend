@@ -204,6 +204,18 @@ class OtlpController {
             res.status(500).json({ error: 'Failed to clear OTLP captures' });
         }
     }
+
+    async closeBucket(req, res) {
+        const { bucketId } = req.params;
+
+        try {
+            await OtlpCapture.deleteMany({ bucketId });
+            await WebhookBucket.deleteOne({ bucketId });
+            res.json({ success: true });
+        } catch (error) {
+            res.status(500).json({ error: 'Failed to close OTLP bucket' });
+        }
+    }
 }
 
 module.exports = new OtlpController();
