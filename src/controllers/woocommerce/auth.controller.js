@@ -2,7 +2,7 @@ const wooCommerceService = require('../../services/woocommerce.service');
 const encryptionService = require('../../services/encryption.service');
 
 /**
- * Connect to WooCommerce store
+ * Connect to WooCommerce stores
  */
 exports.connect = async (req, res, next) => {
     try {
