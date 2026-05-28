@@ -82,7 +82,16 @@ SESSION_DOMAIN=.webutilspro.com
 SESSION_COOKIE_SECURE=true
 COOKIE_SAME_SITE=none
 CACHE_TTL=3600
+
+# OpenTelemetry tracing
+OTEL_SERVICE_NAME=webutilspro-backend
+OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://localhost:4000/api/otlp/receive/YOUR_BUCKET_ID/v1/traces
+OTEL_EXPORTER_OTLP_PROTOCOL=http/json
 ```
+
+To trace the backend, create a new OTLP endpoint in the WebUtilsPro frontend tool, copy the traces URL, and paste it into `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`. The backend starts tracing automatically from [src/tracing.js](src/tracing.js) when you run `npm run dev` or `npm start`.
+
+The backend uses OTLP over HTTP with JSON, so the inspector can decode spans directly. Set `OTEL_SERVICE_NAME` if you want the traces to show a different service name in the UI.
 
 For deployments behind a reverse proxy, make sure the proxy forwards `X-Forwarded-Proto` so secure cookies are recognized correctly.
 
