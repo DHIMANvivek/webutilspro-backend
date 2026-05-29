@@ -30,6 +30,8 @@ const qrcodeRoutes = require('./routes/qrcode.routes'); // [NEW] Image to QR Fea
 const toolsRoutes = require('./routes/tools.routes'); // [NEW] ISO-Architect infrastructure status
 const webhookRoutes = require('./routes/webhook.routes'); // [NEW] Webhook Inspector
 const otlpRoutes = require('./routes/otlp.routes'); // [NEW] OTLP Endpoint Inspector
+const flociRoutes = require('./routes/floci.routes'); // [NEW] Floci Cloud Lab
+const flociService = require('./services/floci.service');
 
 const http = require('http');
 const socketIo = require('socket.io');
@@ -85,6 +87,47 @@ io.on('connection', (socket) => {
 
     socket.on('clear-canvas', (roomId) => {
         io.to(roomId).emit('clear-canvas');
+    });
+
+    socket.on('floci:join', ({ sessionId }) => {
+        const session = flociService.getSession(sessionId);
+        if (!session) {
+            socket.emit('floci:terminal-error', { error: 'Session not found or expired' });
+            return;
+        }
+
+        socket.join(`floci:${sessionId}`);
+        socket.emit('floci:terminal-output', {
+            command: null,
+            output: [
+                'Connected to WebUtilsPro Cloud Lab.',
+                `Endpoint: ${session.endpoint}`,
+                'Type "help" for allowed AWS lab commands.'
+            ].join('\n')
+        });
+    });
+
+    socket.on('floci:terminal-command', async ({ sessionId, command }) => {
+        const roomId = `floci:${sessionId}`;
+
+        try {
+            const result = await flociService.executeTerminalCommand(sessionId, command);
+            socket.emit('floci:terminal-output', {
+                command,
+                output: result.output,
+                clear: result.clear
+            });
+            socket.to(roomId).emit('floci:terminal-output', {
+                command,
+                output: result.output,
+                clear: result.clear
+            });
+        } catch (error) {
+            socket.emit('floci:terminal-error', {
+                command,
+                error: error.message || 'Failed to execute lab command'
+            });
+        }
     });
 
     socket.on('disconnect', () => {
@@ -187,6 +230,7 @@ app.use('/api/qrcode', qrcodeRoutes); // [NEW] Image to QR Feature
 app.use('/api/tools', toolsRoutes); // [NEW] ISO-Architect infrastructure status
 app.use('/api/webhooks', webhookRoutes); // [NEW] Webhook Inspector
 app.use('/api/otlp', otlpRoutes); // [NEW] OTLP Endpoint Inspector
+app.use('/api/floci', flociRoutes); // [NEW] Floci Cloud Lab
 
 // Root endpoint
 app.get('/', (req, res) => {
