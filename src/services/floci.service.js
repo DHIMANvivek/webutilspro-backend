@@ -202,6 +202,7 @@ class FlociService {
                     '  aws s3 mb s3://bucket-name',
                     '  aws s3 ls s3://bucket-name',
                     '  aws s3 cp "hello lab" s3://bucket-name/file.txt',
+                    '  aws s3 cp "{\\"source\\":\\"webutilspro\\"}" s3://bucket-name/file.json',
                     '  aws s3api create-bucket --bucket bucket-name',
                     '  aws s3api list-buckets',
                     '  aws s3api list-objects-v2 --bucket bucket-name',
@@ -398,22 +399,23 @@ class FlociService {
             return { action: 'listObjects', bucket: listObjectsMatch[1] };
         }
 
-        const putObjectMatch = input.match(/^put\s+s3:\/\/([a-z0-9][a-z0-9.-]{1,61}[a-z0-9])\/([^\s]+)\s+([\s\S]+)$/i)
-            || input.match(/^aws\s+s3\s+cp\s+"([^"]{0,262144})"\s+s3:\/\/([a-z0-9][a-z0-9.-]{1,61}[a-z0-9])\/([^\s]+)$/i);
-        if (putObjectMatch && putObjectMatch[0].startsWith('put ')) {
+        const putObjectMatch = input.match(/^put\s+s3:\/\/([a-z0-9][a-z0-9.-]{1,61}[a-z0-9])\/([^\s]+)\s+([\s\S]+)$/i);
+        if (putObjectMatch) {
             return {
                 action: 'putObject',
                 bucket: putObjectMatch[1],
                 key: putObjectMatch[2],
-                body: putObjectMatch[3]
+                body: this.unquoteShellLiteral(putObjectMatch[3])
             };
         }
-        if (putObjectMatch) {
+
+        const cpObjectMatch = input.match(/^aws\s+s3\s+cp\s+((?:"(?:\\.|[^"\\])*")|(?:'(?:\\.|[^'\\])*'))\s+s3:\/\/([a-z0-9][a-z0-9.-]{1,61}[a-z0-9])\/([^\s]+)$/i);
+        if (cpObjectMatch) {
             return {
                 action: 'putObject',
-                bucket: putObjectMatch[2],
-                key: putObjectMatch[3],
-                body: putObjectMatch[1]
+                bucket: cpObjectMatch[2],
+                key: cpObjectMatch[3],
+                body: this.unquoteShellLiteral(cpObjectMatch[1])
             };
         }
 
@@ -465,6 +467,23 @@ class FlociService {
 
     escapeJsonString(value) {
         return String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    }
+
+    unquoteShellLiteral(value) {
+        const input = String(value || '').trim();
+        if (input.length < 2) return input;
+
+        const quote = input[0];
+        if ((quote !== '"' && quote !== "'") || input[input.length - 1] !== quote) {
+            return input;
+        }
+
+        const inner = input.slice(1, -1);
+        if (quote === '"') {
+            return inner.replace(/\\(["\\$`])/g, '$1');
+        }
+
+        return inner.replace(/\\'/g, "'");
     }
 }
 
