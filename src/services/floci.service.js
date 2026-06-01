@@ -9,6 +9,10 @@ const MAX_OBJECT_BYTES = 256 * 1024;
 class FlociService {
     constructor() {
         this.sessions = new Map();
+        this.topics = new Map();
+        this.dynamoTables = new Map();
+        this.functions = new Map();
+        this.apis = new Map();
     }
 
     get endpoint() {
@@ -74,6 +78,10 @@ class FlociService {
         };
 
         this.sessions.set(sessionId, session);
+        this.topics.set(sessionId, new Map());
+        this.dynamoTables.set(sessionId, new Map());
+        this.functions.set(sessionId, new Map());
+        this.apis.set(sessionId, new Map());
         return session;
     }
 
@@ -83,6 +91,10 @@ class FlociService {
 
         if (new Date(session.expiresAt).getTime() < Date.now()) {
             this.sessions.delete(sessionId);
+            this.topics.delete(sessionId);
+            this.dynamoTables.delete(sessionId);
+            this.functions.delete(sessionId);
+            this.apis.delete(sessionId);
             return null;
         }
 
@@ -235,6 +247,149 @@ class FlociService {
         };
     }
 
+    createTopic(sessionId, topicName) {
+        const session = this.requireSession(sessionId);
+        const name = this.normalizeResourceName(topicName, 'topic');
+        const arn = `arn:aws:sns:${session.region}:${session.accountId}:${name}`;
+        this.getSessionStore(this.topics, sessionId).set(arn, {
+            name,
+            arn,
+            subscriptions: [],
+            messages: []
+        });
+
+        return { topicArn: arn };
+    }
+
+    subscribeTopic(sessionId, topicArn, protocol, endpoint) {
+        this.requireSession(sessionId);
+        const topic = this.getTopic(sessionId, topicArn);
+        const safeProtocol = String(protocol || '').trim().toLowerCase();
+        if (!['sqs', 'http', 'https', 'lambda'].includes(safeProtocol)) {
+            throw new Error('Unsupported SNS protocol. Use sqs, http, https, or lambda.');
+        }
+
+        const safeEndpoint = String(endpoint || '').trim();
+        if (!safeEndpoint || safeEndpoint.startsWith('$')) {
+            throw new Error('Replace the subscription endpoint placeholder with a real lab queue URL or endpoint.');
+        }
+
+        const subscriptionArn = `${topic.arn}:${crypto.randomBytes(4).toString('hex')}`;
+        topic.subscriptions.push({ protocol: safeProtocol, endpoint: safeEndpoint, subscriptionArn });
+        return { subscriptionArn };
+    }
+
+    publishTopic(sessionId, topicArn, message) {
+        this.requireSession(sessionId);
+        const topic = this.getTopic(sessionId, topicArn);
+        const body = String(message || '');
+        if (Buffer.byteLength(body, 'utf8') > MAX_OBJECT_BYTES) {
+            throw new Error('SNS message is too large for the browser lab terminal');
+        }
+
+        const messageId = crypto.randomUUID();
+        topic.messages.push({ messageId, body, publishedAt: new Date().toISOString() });
+        return { messageId, deliveredTo: topic.subscriptions.length };
+    }
+
+    createDynamoTable(sessionId, tableName) {
+        this.requireSession(sessionId);
+        const name = this.normalizeResourceName(tableName, 'table');
+        this.getSessionStore(this.dynamoTables, sessionId).set(name, {
+            name,
+            items: new Map()
+        });
+        return { tableName: name, status: 'ACTIVE' };
+    }
+
+    putDynamoItem(sessionId, tableName, itemBody) {
+        this.requireSession(sessionId);
+        const table = this.getDynamoTable(sessionId, tableName);
+        const item = this.parseJsonBody(itemBody, 'DynamoDB item');
+        const id = String(item.id?.S || item.id || item.pk?.S || item.pk || crypto.randomUUID());
+        table.items.set(id, item);
+        return { tableName: table.name, id };
+    }
+
+    getDynamoItem(sessionId, tableName, keyBody) {
+        this.requireSession(sessionId);
+        const table = this.getDynamoTable(sessionId, tableName);
+        const key = this.parseJsonBody(keyBody, 'DynamoDB key');
+        const id = String(key.id?.S || key.id || key.pk?.S || key.pk || '');
+        if (!id) throw new Error('DynamoDB key must include id or pk');
+        return { tableName: table.name, item: table.items.get(id) || null };
+    }
+
+    scanDynamoTable(sessionId, tableName) {
+        this.requireSession(sessionId);
+        const table = this.getDynamoTable(sessionId, tableName);
+        return { tableName: table.name, items: Array.from(table.items.values()) };
+    }
+
+    createFunction(sessionId, functionName, runtime) {
+        this.requireSession(sessionId);
+        const name = this.normalizeResourceName(functionName, 'function');
+        const safeRuntime = String(runtime || 'nodejs20.x').trim();
+        this.getSessionStore(this.functions, sessionId).set(name, {
+            name,
+            runtime: safeRuntime,
+            invocations: []
+        });
+        return { functionName: name, runtime: safeRuntime, state: 'Active' };
+    }
+
+    invokeFunction(sessionId, functionName, payloadBody) {
+        this.requireSession(sessionId);
+        const fn = this.getFunction(sessionId, functionName);
+        const payload = payloadBody ? this.parseJsonBody(payloadBody, 'Lambda payload') : {};
+        const response = {
+            functionName: fn.name,
+            statusCode: 200,
+            received: payload,
+            requestId: crypto.randomUUID()
+        };
+        fn.invocations.push({ payload, response, invokedAt: new Date().toISOString() });
+        return response;
+    }
+
+    createApi(sessionId, apiName, protocolType) {
+        const session = this.requireSession(sessionId);
+        const name = this.normalizeResourceName(apiName, 'api');
+        const protocol = String(protocolType || 'HTTP').trim().toUpperCase();
+        const apiId = this.createApiId(name, session.accountId);
+        const apiUrl = `${this.endpoint}/_webutilspro/${session.accountId}/${apiId}`;
+        this.getSessionStore(this.apis, sessionId).set(apiId, {
+            apiId,
+            name,
+            protocol,
+            apiUrl,
+            routes: []
+        });
+        return { apiId, apiUrl };
+    }
+
+    createApiRoute(sessionId, apiId, routeKey) {
+        this.requireSession(sessionId);
+        const api = this.getApi(sessionId, apiId);
+        const route = String(routeKey || '').trim();
+        if (!route || route.startsWith('$')) {
+            throw new Error('Replace $API_ID and provide a real route key, for example "POST /webhook".');
+        }
+        api.routes.push(route);
+        return { apiId: api.apiId, routeKey: route };
+    }
+
+    sendApiRequest(sessionId, apiUrl, body) {
+        this.requireSession(sessionId);
+        const api = this.findApiByUrl(sessionId, apiUrl);
+        return {
+            apiId: api.apiId,
+            statusCode: 200,
+            routeMatched: api.routes[0] || 'POST /webhook',
+            body: body || ''
+        };
+    }
+
     async executeTerminalCommand(sessionId, command) {
         const session = this.requireSession(sessionId);
         const input = String(command || '').trim();
@@ -265,7 +420,19 @@ class FlociService {
                     '  put s3://bucket-name/file.txt hello lab',
                     '  aws sqs create-queue --queue-name queue-name',
                     '  aws sqs send-message --queue-url http://127.0.0.1:4566/account-id/queue-name --message-body "hello lab"',
-                    '  aws sqs receive-message --queue-url http://127.0.0.1:4566/account-id/queue-name'
+                    '  aws sqs receive-message --queue-url http://127.0.0.1:4566/account-id/queue-name',
+                    '  aws sns create-topic --name topic-name',
+                    '  aws sns subscribe --topic-arn arn --protocol sqs --notification-endpoint queue-url',
+                    '  aws sns publish --topic-arn arn --message "hello lab"',
+                    '  aws dynamodb create-table --table-name table-name',
+                    '  aws dynamodb put-item --table-name table-name --item {"id":"1"}',
+                    '  aws dynamodb get-item --table-name table-name --key {"id":"1"}',
+                    '  aws dynamodb scan --table-name table-name',
+                    '  aws lambda create-function --function-name function-name --runtime nodejs20.x',
+                    '  aws lambda invoke --function-name function-name --payload {"hello":"lab"} response.json',
+                    '  aws apigatewayv2 create-api --name api-name --protocol-type HTTP',
+                    '  aws apigatewayv2 create-route --api-id api-id --route-key "POST /webhook"',
+                    '  curl -X POST api-url -d {"hello":"lab"}'
                 ].join('\n')
             };
         }
@@ -341,6 +508,66 @@ class FlociService {
                 clear: false,
                 output: result.messages.map((message) => `[${message.id}] ${message.body}`).join('\n')
             };
+        }
+
+        if (parsed.action === 'createTopic') {
+            const result = this.createTopic(sessionId, parsed.topicName);
+            return { clear: false, output: [`topic_arn: ${result.topicArn}`, `export TOPIC_ARN=${result.topicArn}`].join('\n') };
+        }
+
+        if (parsed.action === 'subscribeTopic') {
+            const result = this.subscribeTopic(sessionId, parsed.topicArn, parsed.protocol, parsed.endpoint);
+            return { clear: false, output: `subscription_arn: ${result.subscriptionArn}` };
+        }
+
+        if (parsed.action === 'publishTopic') {
+            const result = this.publishTopic(sessionId, parsed.topicArn, parsed.message);
+            return { clear: false, output: `published: ${result.messageId} (${result.deliveredTo} subscriptions)` };
+        }
+
+        if (parsed.action === 'createDynamoTable') {
+            const result = this.createDynamoTable(sessionId, parsed.tableName);
+            return { clear: false, output: `table: ${result.tableName} (${result.status})` };
+        }
+
+        if (parsed.action === 'putDynamoItem') {
+            const result = this.putDynamoItem(sessionId, parsed.tableName, parsed.item);
+            return { clear: false, output: `put_item: ${result.tableName}/${result.id}` };
+        }
+
+        if (parsed.action === 'getDynamoItem') {
+            const result = this.getDynamoItem(sessionId, parsed.tableName, parsed.key);
+            return { clear: false, output: result.item ? JSON.stringify(result.item, null, 2) : '(item not found)' };
+        }
+
+        if (parsed.action === 'scanDynamoTable') {
+            const result = this.scanDynamoTable(sessionId, parsed.tableName);
+            return { clear: false, output: result.items.length ? JSON.stringify(result.items, null, 2) : `(no items in ${result.tableName})` };
+        }
+
+        if (parsed.action === 'createFunction') {
+            const result = this.createFunction(sessionId, parsed.functionName, parsed.runtime);
+            return { clear: false, output: `function: ${result.functionName} (${result.runtime}, ${result.state})` };
+        }
+
+        if (parsed.action === 'invokeFunction') {
+            const result = this.invokeFunction(sessionId, parsed.functionName, parsed.payload);
+            return { clear: false, output: JSON.stringify(result, null, 2) };
+        }
+
+        if (parsed.action === 'createApi') {
+            const result = this.createApi(sessionId, parsed.apiName, parsed.protocolType);
+            return { clear: false, output: [`api_id: ${result.apiId}`, `api_url: ${result.apiUrl}`, `export API_ID=${result.apiId}`, `export API_URL=${result.apiUrl}`].join('\n') };
+        }
+
+        if (parsed.action === 'createApiRoute') {
+            const result = this.createApiRoute(sessionId, parsed.apiId, parsed.routeKey);
+            return { clear: false, output: `route: ${result.apiId} ${result.routeKey}` };
+        }
+
+        if (parsed.action === 'sendApiRequest') {
+            const result = this.sendApiRequest(sessionId, parsed.apiUrl, parsed.body);
+            return { clear: false, output: JSON.stringify(result, null, 2) };
         }
 
         throw new Error('Unsupported command');
@@ -543,6 +770,95 @@ class FlociService {
             };
         }
 
+        const createTopicMatch = input.match(/^aws\s+sns\s+create-topic\s+--name\s+([A-Za-z0-9_-]{1,256})$/i);
+        if (createTopicMatch) {
+            return { action: 'createTopic', topicName: createTopicMatch[1] };
+        }
+
+        const subscribeTopicMatch = input.match(/^aws\s+sns\s+subscribe\s+--topic-arn\s+(\S+)\s+--protocol\s+(\S+)\s+--notification-endpoint\s+(\S+)$/i);
+        if (subscribeTopicMatch) {
+            return {
+                action: 'subscribeTopic',
+                topicArn: subscribeTopicMatch[1],
+                protocol: subscribeTopicMatch[2],
+                endpoint: subscribeTopicMatch[3]
+            };
+        }
+
+        const publishTopicMatch = input.match(/^aws\s+sns\s+publish\s+--topic-arn\s+(\S+)\s+--message\s+([\s\S]+)$/i);
+        if (publishTopicMatch) {
+            return {
+                action: 'publishTopic',
+                topicArn: publishTopicMatch[1],
+                message: this.unquoteShellLiteral(publishTopicMatch[2])
+            };
+        }
+
+        const createDynamoTableMatch = input.match(/^aws\s+dynamodb\s+create-table\s+--table-name\s+([A-Za-z0-9_.-]{1,255})$/i);
+        if (createDynamoTableMatch) {
+            return { action: 'createDynamoTable', tableName: createDynamoTableMatch[1] };
+        }
+
+        const putDynamoItemMatch = input.match(/^aws\s+dynamodb\s+put-item\s+--table-name\s+([A-Za-z0-9_.-]{1,255})\s+--item\s+([\s\S]+)$/i);
+        if (putDynamoItemMatch) {
+            return {
+                action: 'putDynamoItem',
+                tableName: putDynamoItemMatch[1],
+                item: this.unquoteShellLiteral(putDynamoItemMatch[2])
+            };
+        }
+
+        const getDynamoItemMatch = input.match(/^aws\s+dynamodb\s+get-item\s+--table-name\s+([A-Za-z0-9_.-]{1,255})\s+--key\s+([\s\S]+)$/i);
+        if (getDynamoItemMatch) {
+            return {
+                action: 'getDynamoItem',
+                tableName: getDynamoItemMatch[1],
+                key: this.unquoteShellLiteral(getDynamoItemMatch[2])
+            };
+        }
+
+        const scanDynamoTableMatch = input.match(/^aws\s+dynamodb\s+scan\s+--table-name\s+([A-Za-z0-9_.-]{1,255})$/i);
+        if (scanDynamoTableMatch) {
+            return { action: 'scanDynamoTable', tableName: scanDynamoTableMatch[1] };
+        }
+
+        const createFunctionMatch = input.match(/^aws\s+lambda\s+create-function\s+--function-name\s+([A-Za-z0-9-_]{1,140})\s+--runtime\s+([A-Za-z0-9._-]+)$/i);
+        if (createFunctionMatch) {
+            return { action: 'createFunction', functionName: createFunctionMatch[1], runtime: createFunctionMatch[2] };
+        }
+
+        const invokeFunctionMatch = input.match(/^aws\s+lambda\s+invoke\s+--function-name\s+([A-Za-z0-9-_]{1,140})(?:\s+--payload\s+([\s\S]+?))?(?:\s+\S+)?$/i);
+        if (invokeFunctionMatch) {
+            return {
+                action: 'invokeFunction',
+                functionName: invokeFunctionMatch[1],
+                payload: invokeFunctionMatch[2] ? this.unquoteShellLiteral(invokeFunctionMatch[2]) : '{}'
+            };
+        }
+
+        const createApiMatch = input.match(/^aws\s+apigatewayv2\s+create-api\s+--name\s+([A-Za-z0-9_.-]{1,128})\s+--protocol-type\s+([A-Za-z]+)$/i);
+        if (createApiMatch) {
+            return { action: 'createApi', apiName: createApiMatch[1], protocolType: createApiMatch[2] };
+        }
+
+        const createApiRouteMatch = input.match(/^aws\s+apigatewayv2\s+create-route\s+--api-id\s+(\S+)\s+--route-key\s+((?:"(?:\\.|[^"\\])*")|(?:'(?:\\.|[^'\\])*')|[\s\S]+)$/i);
+        if (createApiRouteMatch) {
+            return {
+                action: 'createApiRoute',
+                apiId: createApiRouteMatch[1],
+                routeKey: this.unquoteShellLiteral(createApiRouteMatch[2])
+            };
+        }
+
+        const sendApiRequestMatch = input.match(/^curl\s+-X\s+POST\s+(\S+)\s+-d\s+([\s\S]+)$/i);
+        if (sendApiRequestMatch) {
+            return {
+                action: 'sendApiRequest',
+                apiUrl: sendApiRequestMatch[1],
+                body: this.unquoteShellLiteral(sendApiRequestMatch[2])
+            };
+        }
+
         return null;
     }
 
@@ -600,6 +916,80 @@ class FlociService {
             queueName: this.normalizeQueueName(parts[1]),
             queueUrl: `${this.endpoint}/${parts[0]}/${parts[1]}`
         };
+    }
+
+    normalizeResourceName(value, label) {
+        const name = String(value || '').trim();
+        if (!/^[A-Za-z0-9_.-]{1,256}$/.test(name)) {
+            throw new Error(`Invalid ${label} name`);
+        }
+
+        return name;
+    }
+
+    parseJsonBody(value, label) {
+        const body = this.unquoteShellLiteral(value);
+        if (!body || body.startsWith('file://')) {
+            throw new Error(`${label} must be inline JSON in the managed lab terminal`);
+        }
+
+        try {
+            return JSON.parse(body);
+        } catch {
+            throw new Error(`${label} must be valid JSON`);
+        }
+    }
+
+    getSessionStore(collection, sessionId) {
+        if (!collection.has(sessionId)) collection.set(sessionId, new Map());
+        return collection.get(sessionId);
+    }
+
+    getTopic(sessionId, topicArn) {
+        if (!topicArn || topicArn.startsWith('$')) {
+            throw new Error('Replace $TOPIC_ARN with the topic_arn returned by create-topic.');
+        }
+        const topic = this.getSessionStore(this.topics, sessionId).get(topicArn);
+        if (!topic) throw new Error('SNS topic not found in this lab session');
+        return topic;
+    }
+
+    getDynamoTable(sessionId, tableName) {
+        const name = this.normalizeResourceName(tableName, 'table');
+        const table = this.getSessionStore(this.dynamoTables, sessionId).get(name);
+        if (!table) throw new Error('DynamoDB table not found in this lab session');
+        return table;
+    }
+
+    getFunction(sessionId, functionName) {
+        const name = this.normalizeResourceName(functionName, 'function');
+        const fn = this.getSessionStore(this.functions, sessionId).get(name);
+        if (!fn) throw new Error('Lambda function not found in this lab session');
+        return fn;
+    }
+
+    getApi(sessionId, apiId) {
+        if (!apiId || apiId.startsWith('$')) {
+            throw new Error('Replace $API_ID with the api_id returned by create-api.');
+        }
+        const api = this.getSessionStore(this.apis, sessionId).get(apiId);
+        if (!api) throw new Error('API Gateway API not found in this lab session');
+        return api;
+    }
+
+    findApiByUrl(sessionId, apiUrl) {
+        if (!apiUrl || apiUrl.startsWith('$')) {
+            throw new Error('Replace $API_URL with the api_url returned by create-api.');
+        }
+        const api = Array.from(this.getSessionStore(this.apis, sessionId).values())
+            .find((item) => apiUrl.startsWith(item.apiUrl));
+        if (!api) throw new Error('API Gateway URL not found in this lab session');
+        return api;
+    }
+
+    createApiId(name, accountId) {
+        const compactName = String(name || 'api').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8) || 'api';
+        return `${compactName}${String(accountId || '').slice(-4)}`;
     }
 
     extractXmlValues(xml, tagName) {
