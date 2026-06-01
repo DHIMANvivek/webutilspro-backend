@@ -179,6 +179,62 @@ class FlociService {
         };
     }
 
+    async createQueue(sessionId, queueName) {
+        const session = this.requireSession(sessionId);
+        const queue = this.normalizeQueueName(queueName);
+        const response = await this.callSqs(session, {
+            Action: 'CreateQueue',
+            QueueName: queue,
+            Version: '2012-11-05'
+        });
+
+        const queueUrl = this.extractXmlValues(response.data, 'QueueUrl')[0]
+            || `${this.endpoint}/${session.accountId}/${queue}`;
+
+        return { queueName: queue, queueUrl };
+    }
+
+    async sendMessage(sessionId, queueUrl, messageBody) {
+        const session = this.requireSession(sessionId);
+        const parsedQueue = this.parseQueueUrl(queueUrl, session);
+        const body = String(messageBody || '');
+
+        if (Buffer.byteLength(body, 'utf8') > MAX_OBJECT_BYTES) {
+            throw new Error('Message body is too large for the browser lab terminal');
+        }
+
+        const response = await this.callSqs(session, {
+            Action: 'SendMessage',
+            QueueUrl: parsedQueue.queueUrl,
+            MessageBody: body,
+            Version: '2012-11-05'
+        });
+
+        const messageId = this.extractXmlValues(response.data, 'MessageId')[0] || 'queued-message';
+        return {
+            queueUrl: parsedQueue.queueUrl,
+            messageId,
+            bytes: Buffer.byteLength(body, 'utf8')
+        };
+    }
+
+    async receiveMessage(sessionId, queueUrl) {
+        const session = this.requireSession(sessionId);
+        const parsedQueue = this.parseQueueUrl(queueUrl, session);
+        const response = await this.callSqs(session, {
+            Action: 'ReceiveMessage',
+            QueueUrl: parsedQueue.queueUrl,
+            MaxNumberOfMessages: '5',
+            Version: '2012-11-05'
+        });
+
+        const bodies = this.extractXmlValues(response.data, 'Body');
+        return {
+            queueUrl: parsedQueue.queueUrl,
+            messages: bodies.map((body, index) => ({ id: index + 1, body }))
+        };
+    }
+
     async executeTerminalCommand(sessionId, command) {
         const session = this.requireSession(sessionId);
         const input = String(command || '').trim();
@@ -206,7 +262,10 @@ class FlociService {
                     '  aws s3api create-bucket --bucket bucket-name',
                     '  aws s3api list-buckets',
                     '  aws s3api list-objects-v2 --bucket bucket-name',
-                    '  put s3://bucket-name/file.txt hello lab'
+                    '  put s3://bucket-name/file.txt hello lab',
+                    '  aws sqs create-queue --queue-name queue-name',
+                    '  aws sqs send-message --queue-url http://127.0.0.1:4566/account-id/queue-name --message-body "hello lab"',
+                    '  aws sqs receive-message --queue-url http://127.0.0.1:4566/account-id/queue-name'
                 ].join('\n')
             };
         }
@@ -254,6 +313,34 @@ class FlociService {
             const result = await this.listObjects(sessionId, parsed.bucket);
             const lines = result.objects.map((object) => object.key);
             return { clear: false, output: lines.length ? lines.join('\n') : `(no objects in s3://${result.bucket})` };
+        }
+
+        if (parsed.action === 'createQueue') {
+            const result = await this.createQueue(sessionId, parsed.queueName);
+            return {
+                clear: false,
+                output: [
+                    `queue_url: ${result.queueUrl}`,
+                    `export QUEUE_URL=${result.queueUrl}`
+                ].join('\n')
+            };
+        }
+
+        if (parsed.action === 'sendMessage') {
+            const result = await this.sendMessage(sessionId, parsed.queueUrl, parsed.messageBody);
+            return { clear: false, output: `sent: ${result.messageId} (${result.bytes} bytes)` };
+        }
+
+        if (parsed.action === 'receiveMessage') {
+            const result = await this.receiveMessage(sessionId, parsed.queueUrl);
+            if (!result.messages.length) {
+                return { clear: false, output: `(no messages in ${result.queueUrl})` };
+            }
+
+            return {
+                clear: false,
+                output: result.messages.map((message) => `[${message.id}] ${message.body}`).join('\n')
+            };
         }
 
         throw new Error('Unsupported command');
@@ -382,6 +469,24 @@ class FlociService {
         };
     }
 
+    async callSqs(session, params) {
+        const form = new URLSearchParams(params);
+        const response = await axios.post(`${this.endpoint}/`, form.toString(), {
+            timeout: 8000,
+            headers: {
+                ...this.buildAwsHeaders(session),
+                'content-type': 'application/x-www-form-urlencoded; charset=utf-8'
+            },
+            validateStatus: (status) => status >= 200 && status < 500
+        });
+
+        if (response.status >= 400) {
+            throw new Error(`Floci returned HTTP ${response.status} while executing SQS command`);
+        }
+
+        return response;
+    }
+
     parseLabCommand(input) {
         const createBucketMatch = input.match(/^aws\s+s3\s+mb\s+s3:\/\/([a-z0-9][a-z0-9.-]{1,61}[a-z0-9])$/i)
             || input.match(/^aws\s+s3api\s+create-bucket\s+--bucket\s+([a-z0-9][a-z0-9.-]{1,61}[a-z0-9])$/i);
@@ -419,6 +524,25 @@ class FlociService {
             };
         }
 
+        const createQueueMatch = input.match(/^aws\s+sqs\s+create-queue\s+--queue-name\s+([a-z0-9_-]{1,80})$/i);
+        if (createQueueMatch) {
+            return { action: 'createQueue', queueName: createQueueMatch[1] };
+        }
+
+        const receiveMessageMatch = input.match(/^aws\s+sqs\s+receive-message\s+--queue-url\s+(\S+)$/i);
+        if (receiveMessageMatch) {
+            return { action: 'receiveMessage', queueUrl: receiveMessageMatch[1] };
+        }
+
+        const sendMessageMatch = input.match(/^aws\s+sqs\s+send-message\s+--queue-url\s+(\S+)\s+--message-body\s+([\s\S]+)$/i);
+        if (sendMessageMatch) {
+            return {
+                action: 'sendMessage',
+                queueUrl: sendMessageMatch[1],
+                messageBody: this.unquoteShellLiteral(sendMessageMatch[2])
+            };
+        }
+
         return null;
     }
 
@@ -438,6 +562,44 @@ class FlociService {
         }
 
         return objectKey;
+    }
+
+    normalizeQueueName(queueName) {
+        const queue = String(queueName || '').trim();
+        if (!/^[A-Za-z0-9_-]{1,80}$/.test(queue)) {
+            throw new Error('Invalid queue name. Use 1-80 letters, numbers, underscores, or hyphens.');
+        }
+
+        return queue;
+    }
+
+    parseQueueUrl(queueUrl, session) {
+        const value = String(queueUrl || '').trim();
+        if (value === '$QUEUE_URL') {
+            throw new Error('Replace $QUEUE_URL with the queue_url returned by create-queue.');
+        }
+
+        let parsed;
+        try {
+            parsed = new URL(value);
+        } catch {
+            throw new Error('Invalid queue URL');
+        }
+
+        if (parsed.origin !== new URL(this.endpoint).origin) {
+            throw new Error('Queue URL must belong to the current Cloud Lab endpoint');
+        }
+
+        const parts = parsed.pathname.split('/').filter(Boolean);
+        if (parts.length !== 2 || parts[0] !== session.accountId) {
+            throw new Error('Queue URL must match the current lab session account');
+        }
+
+        return {
+            accountId: parts[0],
+            queueName: this.normalizeQueueName(parts[1]),
+            queueUrl: `${this.endpoint}/${parts[0]}/${parts[1]}`
+        };
     }
 
     extractXmlValues(xml, tagName) {
