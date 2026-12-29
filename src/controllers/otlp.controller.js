@@ -1,6 +1,7 @@
 const WebhookBucket = require('../models/WebhookBucket');
 const OtlpCapture = require('../models/OtlpCapture');
 const { v4: uuidv4 } = require('uuid');
+const keepNewest = require('../services/keep-newest.service');
 
 function readAnyValue(value = {}) {
     if (Object.prototype.hasOwnProperty.call(value, 'stringValue')) return value.stringValue;
@@ -174,6 +175,8 @@ class OtlpController {
             if (io) {
                 io.to(bucketId).emit('new-otlp-export', capture);
             }
+
+            keepNewest(OtlpCapture, bucketId);
 
             res.status(200).json({ partialSuccess: {} });
         } catch (error) {

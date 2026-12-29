@@ -6,12 +6,6 @@ const requestSchema = new mongoose.Schema({
         required: true,
         index: true
     },
-    ip: {
-        type: String,
-        required: true
-    },
-    userAgent: String,
-    requestBody: mongoose.Schema.Types.Mixed,
     responseStatus: Number,
     responseTime: Number,
     cacheHit: {
@@ -22,6 +16,12 @@ const requestSchema = new mongoose.Schema({
         type: Date,
         default: Date.now,
         index: true
+    },
+    // MongoDB deletes an entry when this moment has passed. Entries from before this field existed have none and stay.
+    expiresAt: {
+        type: Date,
+        default: () => new Date(Date.now() + 30 * 86400 * 1000),
+        expires: 0
     }
 });
 

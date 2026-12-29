@@ -1,26 +1,20 @@
 const Request = require('../models/Request');
 
-const logger = async (req, res, next) => {
+/**
+ * Counts which endpoints are used and how fast they answer. It leaves out who asked and what was sent:
+ * no IP address, no browser, no body, and the pattern of the address instead of the ids in it.
+ */
+const logger = (req, res, next) => {
     const startTime = Date.now();
 
-    // Override res.json to log after response
-    const originalJson = res.json.bind(res);
-    res.json = function (data) {
-        const responseTime = Date.now() - startTime;
-
-        // Log request asynchronously
+    res.on('finish', () => {
         Request.create({
-            endpoint: req.path,
-            ip: req.ip || req.headers['x-forwarded-for'] || req.connection.remoteAddress,
-            userAgent: req.headers['user-agent'],
-            requestBody: req.body,
+            endpoint: req.route ? req.baseUrl + req.route.path : '(unknown)',
             responseStatus: res.statusCode,
-            responseTime,
+            responseTime: Date.now() - startTime,
             cacheHit: req.cacheHit || false
-        }).catch(err => console.error('Logging error:', err));
-
-        return originalJson(data);
-    };
+        }).catch(err => console.error('Logging error:', err.message));
+    });
 
     next();
 };

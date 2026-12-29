@@ -11,7 +11,8 @@ const webhookRequestSchema = new mongoose.Schema({
         required: true
     },
     headers: mongoose.Schema.Types.Mixed,
-    body: mongoose.Schema.Types.Mixed,
+    // Exactly the text that was sent.
+    raw: String,
     query: mongoose.Schema.Types.Mixed,
     ip: String,
     receivedAt: {

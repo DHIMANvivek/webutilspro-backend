@@ -6,12 +6,12 @@ const Contact = require('../models/Contact');
 exports.submitContact = async (req, res, next) => {
     try {
         const { name, email, subject, message } = req.body;
+        const isText = (value, max) => typeof value === 'string' && value.trim() !== '' && value.length <= max;
 
-        // Basic validation
-        if (!name || !email || !subject || !message) {
+        if (!isText(name, 200) || !isText(email, 300) || !isText(subject, 300) || !isText(message, 20000)) {
             return res.status(400).json({
                 error: 'Validation Error',
-                message: 'All fields are required.'
+                message: 'All fields are required, and the message can have up to 20,000 characters.'
             });
         }
 
@@ -30,7 +30,7 @@ exports.submitContact = async (req, res, next) => {
             message: 'Your message has been received. We will get back to you soon.'
         });
     } catch (error) {
-        console.error('Contact Form Error:', error);
+        console.error('Contact Form Error:', error.message);
         res.status(500).json({
             error: 'Server Error',
             message: 'Failed to submit contact form. Please try again later.'
