@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const MongoStore = require('connect-mongo').default;
 
 const isProduction = process.env.NODE_ENV === 'production';
@@ -14,7 +15,8 @@ const cookieSameSite = process.env.COOKIE_SAME_SITE
  * Configured to use MongoStore to prevent memory leaks in production
  */
 const sessionConfig = {
-    secret: process.env.SESSION_SECRET || 'your-secret-key-change-this',
+    // This file is public, so a fixed fallback would be no secret. A random one only ends sessions at a restart.
+    secret: process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex'),
     resave: false,
     saveUninitialized: false, // Changed to false for better compliance and storage optimization
     store: MongoStore.create({

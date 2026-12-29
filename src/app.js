@@ -15,19 +15,14 @@ const logger = require('./middleware/logger');
 const errorHandler = require('./middleware/errorHandler');
 
 // Routes
-const aiRoutes = require('./routes/ai.routes');
 const healthRoutes = require('./routes/health.routes');
-const wooCommerceRoutes = require('./routes/woocommerce.routes');
 const mcpRoutes = require('./routes/mcp.routes');
 const contactRoutes = require('./routes/contact.routes');
 const blogRoutes = require('./routes/blog.routes'); // [NEW]
 const notificationRoutes = require('./routes/notification.routes'); // [NEW] Push Notifications
-const blogGenerator = require('./services/blog-generator.service'); // [NEW] Auto-blogger
 const mediaRoutes = require('./routes/media.routes'); // [NEW] AI Media Generator
 const githubRoutes = require('./routes/github.routes'); // [NEW] Git Insights
 const gitlabRoutes = require('./routes/gitlab.routes'); // [NEW] GitLab Integration
-const qrcodeRoutes = require('./routes/qrcode.routes'); // [NEW] Image to QR Feature
-const toolsRoutes = require('./routes/tools.routes'); // [NEW] ISO-Architect infrastructure status
 const webhookRoutes = require('./routes/webhook.routes'); // [NEW] Webhook Inspector
 const otlpRoutes = require('./routes/otlp.routes'); // [NEW] OTLP Endpoint Inspector
 
@@ -38,16 +33,6 @@ const socketIo = require('socket.io');
 const app = express();
 const server = http.createServer(app);
 
-// Start Auto-Blogging Scheduler (Run immediately then every 4 hours)
-// Delay slightly to allow DB connection
-setTimeout(() => {
-    blogGenerator.processNewArticles();
-}, 10000);
-
-setInterval(() => {
-    blogGenerator.processNewArticles();
-}, 4 * 60 * 60 * 1000); // 4 hours
-
 // Initialize Socket.io
 const io = socketIo(server, {
     cors: {
@@ -57,38 +42,23 @@ const io = socketIo(server, {
     }
 });
 
-// Socket.io connection handling
+// Socket.io connection handling. Anybody can send anything here, so nothing is taken for granted.
+const isRoom = (roomId) => typeof roomId === 'string' && roomId.length > 0 && roomId.length <= 100;
+
 io.on('connection', (socket) => {
-    console.log('New client connected:', socket.id);
-
     socket.on('join-room', (roomId) => {
-        socket.join(roomId);
-        console.log(`Socket ${socket.id} joined room ${roomId}`);
+        if (isRoom(roomId)) socket.join(roomId);
     });
 
-    socket.on('drawing', (data) => {
-        // Broadcast drawing data to everyone in the room except the sender
-        socket.to(data.roomId).emit('drawing', data);
-    });
-
-    socket.on('draw-image', (data) => {
-        socket.to(data.roomId).emit('draw-image', data);
-    });
-
-    socket.on('draw-text', (data) => {
-        socket.to(data.roomId).emit('draw-text', data);
-    });
-
-    socket.on('typing', (data) => {
-        socket.to(data.roomId).emit('typing', data);
-    });
+    // Passed on to everybody else in the room. Nothing is stored.
+    for (const event of ['drawing', 'draw-image', 'draw-text', 'typing']) {
+        socket.on(event, (data) => {
+            if (isRoom(data?.roomId)) socket.to(data.roomId).emit(event, data);
+        });
+    }
 
     socket.on('clear-canvas', (roomId) => {
-        io.to(roomId).emit('clear-canvas');
-    });
-
-    socket.on('disconnect', () => {
-        console.log('Client disconnected:', socket.id);
+        if (isRoom(roomId)) io.to(roomId).emit('clear-canvas');
     });
 });
 
@@ -117,7 +87,10 @@ app.use((req, res, next) => {
         '/api/notifications/track-click'
     ];
 
-    if (publicNotificationPaths.some(path => req.path.startsWith(path))) {
+    // Temporary addresses take requests from everywhere, also from the code of a web page.
+    if (/^\/api\/(webhooks|otlp)\/receive\//.test(req.path)) {
+        cors()(req, res, next);
+    } else if (publicNotificationPaths.some(path => req.path.startsWith(path))) {
         // Allow any origin for public notification routes
         cors({
             origin: true, // Echoes the request origin
@@ -135,9 +108,12 @@ app.use((req, res, next) => {
 // Session middleware (BEFORE routes)
 app.use(session(sessionConfig));
 
+// Webhooks are kept exactly as they were sent, whatever their format. Signatures only match the original text.
+app.use('/api/webhooks/receive', express.raw({ type: () => true, limit: '1mb' }));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
-app.use(morgan('dev'));
+// On the live server only failures are written down, because its log files are never deleted.
+app.use(morgan('dev', { skip: (req, res) => process.env.NODE_ENV === 'production' && res.statusCode < 500 }));
 app.use(logger);
 
 // Static files
@@ -147,7 +123,8 @@ const uploadBaseDir = isLambda ? '/tmp/uploads' : path.join(__dirname, '../publi
 
 console.log(`[Config] Upload Directory: ${uploadBaseDir} (Lambda: ${isLambda})`);
 
-app.use('/uploads', cors({ origin: ALLOWED_ORIGINS }), express.static(uploadBaseDir));
+// Printed QR codes can point here, so old pictures stay reachable. Other kinds of files are never served.
+app.use('/uploads', (req, res, next) => (/\.(png|jpe?g|gif|webp|mp4)$/i.test(req.path) ? next() : res.sendStatus(404)), cors({ origin: ALLOWED_ORIGINS }), express.static(uploadBaseDir));
 
 // Ensure upload directories exist
 const uploadDirs = [
@@ -173,9 +150,9 @@ uploadDirs.forEach(dir => {
 app.use('/api', rateLimiter);
 
 // Routes
+// The website does without ai, woo, tools and qrcode, so they aren't connected any more.
+// Before you connect one again, think about who can call it, and with what.
 app.use('/api', healthRoutes);
-app.use('/api/ai', aiRoutes);
-app.use('/api/woo', wooCommerceRoutes);
 app.use('/api/mcp', mcpRoutes);
 app.use('/api/contact', contactRoutes);
 app.use('/api/blog', blogRoutes); // [NEW]
@@ -183,8 +160,6 @@ app.use('/api/notifications', notificationRoutes); // [NEW] Push Notifications
 app.use('/api/media', mediaRoutes); // [NEW] AI Media Generator
 app.use('/api/github', githubRoutes); // [NEW] Git Insights
 app.use('/api/gitlab', gitlabRoutes); // [NEW] GitLab Integration
-app.use('/api/qrcode', qrcodeRoutes); // [NEW] Image to QR Feature
-app.use('/api/tools', toolsRoutes); // [NEW] ISO-Architect infrastructure status
 app.use('/api/webhooks', webhookRoutes); // [NEW] Webhook Inspector
 app.use('/api/otlp', otlpRoutes); // [NEW] OTLP Endpoint Inspector
 
@@ -197,15 +172,15 @@ app.get('/', (req, res) => {
         endpoints: {
             health: '/api/health',
             stats: '/api/stats',
-            ai: {
-                explainError: 'POST /api/ai/explain-error',
-                optimizePrompt: 'POST /api/ai/optimize-prompt'
+            webhooks: {
+                create: 'POST /api/webhooks/create',
+                receive: 'ANY /api/webhooks/receive/:bucketId',
+                requests: 'GET /api/webhooks/requests/:bucketId'
             },
-            woocommerce: {
-                connect: 'POST /api/woo/connect',
-                status: 'GET /api/woo/status',
-                products: 'GET /api/woo/products',
-                orders: 'GET /api/woo/orders'
+            otlp: {
+                create: 'POST /api/otlp/create',
+                receive: 'POST /api/otlp/receive/:bucketId/v1/traces',
+                captures: 'GET /api/otlp/captures/:bucketId'
             },
             mcp: {
                 connect: 'POST /api/mcp/connect',
@@ -240,7 +215,6 @@ server.listen(PORT, () => {
 🌍 Environment: ${process.env.NODE_ENV}
 📊 Health: http://localhost:${PORT}/api/health
 📈 Stats: http://localhost:${PORT}/api/stats
-🛒 WooCommerce: http://localhost:${PORT}/api/woo/status
 🎨 Socket.io: Enabled
     `);
 });

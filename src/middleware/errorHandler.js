@@ -1,5 +1,7 @@
 const errorHandler = (err, req, res, next) => {
-    console.error('❌ Error:', err);
+    const statusCode = err.statusCode || err.status || 500;
+    // Only our own faults. The other ones carry what the visitor sent, and that has no place in a log file.
+    if (statusCode >= 500) console.error('❌ Error:', err.stack || err);
 
     // Mongoose validation error
     if (err.name === 'ValidationError') {
@@ -26,7 +28,6 @@ const errorHandler = (err, req, res, next) => {
     }
 
     // Default error
-    const statusCode = err.statusCode || 500;
     res.status(statusCode).json({
         error: err.message || 'Internal Server Error',
         ...(process.env.NODE_ENV === 'development' && { stack: err.stack })

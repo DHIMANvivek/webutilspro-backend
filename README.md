@@ -1,189 +1,68 @@
-# WebUtilsPro Backend API
+# WebUtilsPro Backend
 
-Backend API server for WebUtilsPro AI tools, powered by Express.js, MongoDB, and Hugging Face.
+The server behind the live tools of [www.webutilspro.com](https://www.webutilspro.com). Most tools of the site work in the browser and don't need it. This part does what a browser can't:
 
-## Features
+- **Webhook Inspector:** gives out temporary addresses and shows what arrives there
+- **OTLP Inspector:** the same for OpenTelemetry traces, metrics and logs
+- **Live connections:** new requests appear at once, and drawings on the Sketch Board reach everybody in the room
+- **Contact form:** stores messages in the collection `contacts`
 
-- ✅ AI Error Explainer - Analyze and explain code errors
-- ✅ Prompt Optimizer - Improve AI prompts
-- ✅ Smart Caching - Reduce API calls and improve speed
-- ✅ Rate Limiting - Protect against abuse
-- ✅ Analytics - Track usage and performance
-- ✅ MongoDB Integration - Persistent storage
-- ✅ Hugging Face AI - Multiple AI models
+It is built with Express, MongoDB and Socket.io. The website itself is in [another repository](https://github.com/DHIMANvivek/webutilspro-frontend).
 
-## Tech Stack
+## Run it
 
-- **Runtime**: Node.js 18+
-- **Framework**: Express.js
-- **Database**: MongoDB Atlas
-- **AI**: Hugging Face Inference API
-- **Caching**: MongoDB-based cache with TTL
-- **Process Manager**: PM2 (for production)
-
-## Installation
-
-### Local Development
+You need Node.js 18 or newer and a MongoDB database.
 
 ```bash
-# Install dependencies
 npm install
-
-# Copy environment file
-cp .env.example .env
-
-# Edit .env and add your Hugging Face API key
-nano .env
-
-# Start development server
+cp .env.example .env   # then fill in MONGODB_URI and SESSION_SECRET
 npm run dev
 ```
 
-### Production (VPS)
+`.env.example` explains every setting. How the live server is set up and updated is in [DEPLOY.md](DEPLOY.md). A push to `main` goes live.
 
-```bash
-# Install PM2 globally
-npm install -g pm2
+## Endpoints
 
-# Install dependencies
-npm install --production
+| Address | What it does |
+|---|---|
+| `GET /api/health` | Says that the server is running |
+| `GET /api/stats` | How many requests there were, and the last ten endpoints |
+| `POST /api/webhooks/create` | Creates a temporary address |
+| any method, `/api/webhooks/receive/:id` | Takes a request, and answers the verification codes of Slack, Meta, Dropbox and Microsoft |
+| `GET`, `DELETE /api/webhooks/requests/:id` | Reads or deletes what arrived |
+| `POST /api/otlp/create`, `POST /api/otlp/receive/:id/v1/traces` | The same for OpenTelemetry. `metrics` and `logs` work too |
+| `GET`, `DELETE /api/otlp/captures/:id` | Reads or deletes what arrived |
+| `POST /api/contact` | Stores a message with `name`, `email`, `subject` and `message` |
 
-# Set up environment variables
-cp .env.example .env
-nano .env
+The code for some older features is still here, but not connected: AI answers, the shop login, the ping and the upload of pictures. The website does without them.
 
-# Start with PM2
-pm2 start ecosystem.config.js
+## What is stored, and for how long
 
-# Save PM2 configuration
-pm2 save
+| Data | Kept |
+|---|---|
+| Requests and telemetry sent to a temporary address | 3 days, and only the newest 50 of each address |
+| Temporary addresses | 7 days |
+| Contact messages | Until somebody deletes them |
+| Statistics: endpoint, status, duration. No IP address, no browser, no body | 30 days |
 
-# Set PM2 to start on boot
-pm2 startup
-```
+MongoDB deletes the first, second and fourth by itself.
 
-## Environment Variables
+Versions before December 2026 did write IP addresses, browsers and bodies into the collection `requests`. `node src/scripts/clean-request-log.js` counts these old entries, and with `--yes` it removes the three fields.
 
-```env
-NODE_ENV=production
-PORT=5000
+## Limits
 
-# Get your MongoDB URI from MongoDB Atlas
-MONGODB_URI=mongodb+srv://username:password@cluster.mongodb.net/
+Each temporary address takes 100 requests per minute with up to 1 MB each. For everything else, the limit is 100 requests per minute and visitor.
 
-# Get API key from https://huggingface.co/settings/tokens
-HUGGINGFACE_API_KEY=hf_xxxxxxxxxxxxx
-
-# Optional configurations
-RATE_LIMIT_WINDOW_MS=60000
-RATE_LIMIT_MAX_REQUESTS=10
-ALLOWED_ORIGINS=http://localhost:3000,https://webutilspro.com
-SESSION_DOMAIN=.webutilspro.com
-SESSION_COOKIE_SECURE=true
-COOKIE_SAME_SITE=none
-CACHE_TTL=3600
-
-# OpenTelemetry tracing
-OTEL_SERVICE_NAME=webutilspro-backend
-OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://localhost:4000/api/otlp/receive/YOUR_BUCKET_ID/v1/traces
-OTEL_EXPORTER_OTLP_PROTOCOL=http/json
-```
-
-To trace the backend, create a new OTLP endpoint in the WebUtilsPro frontend tool, copy the traces URL, and paste it into `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`. The backend starts tracing automatically from [src/tracing.js](src/tracing.js) when you run `npm run dev` or `npm start`.
-
-The backend uses OTLP over HTTP with JSON, so the inspector can decode spans directly. Set `OTEL_SERVICE_NAME` if you want the traces to show a different service name in the UI.
-
-For deployments behind a reverse proxy, make sure the proxy forwards `X-Forwarded-Proto` so secure cookies are recognized correctly.
-
-For MCP connections, the `POST /api/mcp/connect` response now includes a `sessionId` field. If browser cookies are unavailable in production, send that value back on later MCP requests as the `X-MCP-Session-Id` header or `sessionId` field.
-
-## API Endpoints
-
-### Health Check
-```bash
-GET /api/health
-```
-
-### Statistics
-```bash
-GET /api/stats
-```
-
-### AI Error Explainer
-```bash
-POST /api/ai/explain-error
-Content-Type: application/json
-
-{
-  "code": "function foo() { return bar; }",
-  "error": "ReferenceError: bar is not defined"
-}
-```
-
-### Prompt Optimizer
-```bash
-POST /api/ai/optimize-prompt
-Content-Type: application/json
-
-{
-  "prompt": "write code for sorting an array"
-}
-```
-
-## Project Structure
-
-```
-src/
-├── config/          # Configuration files
-├── models/          # MongoDB models
-├── routes/          # API routes
-├── controllers/     # Request handlers
-├── middleware/      # Express middleware
-├── services/        # Business logic
-└── app.js          # Main application
-```
-
-## Caching
-
-The API automatically caches responses for 1 hour (configurable). This:
-- Reduces Hugging Face API calls
-- Improves response times
-- Saves bandwidth
-
-## Rate Limiting
-
-Default: 10 requests per minute per IP address to prevent abuse.
-
-## Deployment
-
-### Nginx Configuration (Optional)
+Behind nginx, all visitors look like one unless nginx passes on their address:
 
 ```nginx
-server {
-    listen 80;
-    server_name webutilspro-backend.vercel.app;
-    
-    location / {
-        proxy_pass http://localhost:5000;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection 'upgrade';
-        proxy_set_header Host $host;
-        proxy_cache_bypass $http_upgrade;
-    }
-}
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
 ```
 
-## Monitoring
+## See what it is doing
 
 ```bash
-# View logs
 pm2 logs webutilspro-api
-
-# Monitor resources
-pm2 monit
-
-# Restart server
 pm2 restart webutilspro-api
 ```
 

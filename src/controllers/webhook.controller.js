@@ -1,6 +1,23 @@
 const WebhookBucket = require('../models/WebhookBucket');
 const WebhookRequest = require('../models/WebhookRequest');
 const { v4: uuidv4 } = require('uuid');
+const keepNewest = require('../services/keep-newest.service');
+
+/**
+ * Some services only accept an address after it has repeated a code they sent.
+ * Slack puts it into the body, Meta, Dropbox and Microsoft into the address.
+ */
+function challengeOf(query, raw) {
+    const code = query['hub.challenge'] ?? query.challenge ?? query.validationToken;
+    if (typeof code === 'string') return { text: code };
+    if (!raw?.includes('url_verification')) return null;
+    try {
+        const { type, challenge } = JSON.parse(raw);
+        return type === 'url_verification' && typeof challenge === 'string' ? { json: { challenge } } : null;
+    } catch {
+        return null;
+    }
+}
 
 class WebhookController {
     /**
@@ -28,12 +45,13 @@ class WebhookController {
                 return res.status(404).json({ error: 'Bucket not found or expired' });
             }
 
-            // Save request details
+            // The body is a Buffer, or an empty object when there was none.
+            const raw = Buffer.isBuffer(req.body) && req.body.length ? req.body.toString('utf8') : undefined;
             const newRequest = await WebhookRequest.create({
                 bucketId,
                 method: req.method,
                 headers: req.headers,
-                body: req.body,
+                raw,
                 query: req.query,
                 ip: req.ip || req.headers['x-forwarded-for']
             });
@@ -44,7 +62,11 @@ class WebhookController {
                 io.to(bucketId).emit('new-request', newRequest);
             }
 
-            res.status(200).json({ success: true, message: 'Request captured' });
+            keepNewest(WebhookRequest, bucketId);
+
+            const challenge = challengeOf(req.query, raw);
+            if (challenge?.text) return res.type('text/plain').send(challenge.text.slice(0, 1000));
+            res.status(200).json(challenge?.json ?? { success: true, message: 'Request captured' });
         } catch (error) {
             res.status(500).json({ error: 'Failed to capture webhook' });
         }
@@ -58,7 +80,8 @@ class WebhookController {
         try {
             const requests = await WebhookRequest.find({ bucketId })
                 .sort({ receivedAt: -1 })
-                .limit(50);
+                .limit(50)
+                .lean();
             res.json(requests);
         } catch (error) {
             res.status(500).json({ error: 'Failed to fetch requests' });
