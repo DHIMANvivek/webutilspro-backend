@@ -6,3 +6,6 @@ logs/
 *_key
 *_key.pub
 *.pem
+
+# Firebase service account keys: use FIREBASE_SERVICE_ACCOUNT in .env on servers
+src/config/*firebase-adminsdk*.json
