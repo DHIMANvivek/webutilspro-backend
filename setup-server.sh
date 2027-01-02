@@ -8,12 +8,13 @@
 # home folder first. They are moved into .env, and no secret is ever printed.
 #
 # It only touches this folder, the PM2 app webutilspro-api, the nginx site for
-# api.webutilspro.cloud and, on small servers, a swap file. Other projects and
+# the server's IP address and, on small servers, a swap file. Other projects and
 # PM2 apps are left alone.
 set -euo pipefail
 
 APP=webutilspro-api
-DOMAIN=api.webutilspro.cloud
+# The API has no domain. DEPLOY.md explains the certificate for the IP address.
+HOST=141.148.206.42
 PORT=4000
 REPO_SSH=git@github.com:DHIMANvivek/webutilspro-backend.git
 
@@ -124,14 +125,14 @@ ok "app starts again after a reboot"
 
 say "6/7 Web address"
 # Another project could answer here too, so check for this app's own name.
-routed_here() { curl -s -m 8 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/" | grep -q '"name":"WebUtilsPro API"'; }
+routed_here() { curl -s -m 8 --connect-to "$HOST:443:127.0.0.1:443" "https://$HOST/" | grep -q '"name":"WebUtilsPro API"'; }
 if ! routed_here; then
-    mapfile -t sites < <(sudo grep -lRE "server_name[^;]*\b$DOMAIN\b" /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null | xargs -r -n1 readlink -f | sort -u)
-    [ "${#sites[@]}" -eq 1 ] || fail "found ${#sites[@]} nginx files for $DOMAIN, expected 1. Nothing was changed: ${sites[*]:-none}"
+    mapfile -t sites < <(sudo grep -lRE "server_name[^;]*\b$HOST\b" /etc/nginx/sites-enabled /etc/nginx/conf.d 2>/dev/null | xargs -r -n1 readlink -f | sort -u)
+    [ "${#sites[@]}" -eq 1 ] || fail "found ${#sites[@]} nginx files for $HOST, expected 1. Nothing was changed: ${sites[*]:-none}"
     site=${sites[0]}
-    others=$(sudo grep -oE '\bserver_name\s[^;]*' "$site" | sed -E 's/^server_name//' | tr -s ' \t' '\n' | grep -vxE "$DOMAIN|" || true)
+    others=$(sudo grep -oE '\bserver_name\s[^;]*' "$site" | sed -E 's/^server_name//' | tr -s ' \t' '\n' | grep -vxE "$HOST|" || true)
     [ -z "$others" ] || fail "$site also serves other names, so it was not changed: $(echo "$others" | tr '\n' ' ')"
-    backup="/var/backups/nginx-$DOMAIN-$(date +%Y%m%d-%H%M%S)"
+    backup="/var/backups/nginx-$HOST-$(date +%Y%m%d-%H%M%S)"
     sudo cp "$site" "$backup"
     sudo sed -i -E "s#(proxy_pass\s+)https?://[^/;]+#\1http://127.0.0.1:$PORT#" "$site"
     if ! sudo nginx -t >/dev/null 2>&1; then
@@ -141,12 +142,12 @@ if ! routed_here; then
     sudo systemctl reload nginx
     sleep 2
     routed_here || fail "nginx still does not reach the app. The old file is saved at $backup"
-    ok "nginx now sends $DOMAIN to this app"
+    ok "nginx now sends $HOST to this app"
 else
-    ok "$DOMAIN already points to this app"
+    ok "$HOST already points to this app"
 fi
-ws=$(code -m 4 --http1.1 --resolve "$DOMAIN:443:127.0.0.1" -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' \
-    -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "https://$DOMAIN/socket.io/?EIO=4&transport=websocket")
+ws=$(code -m 4 --http1.1 --connect-to "$HOST:443:127.0.0.1:443" -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' \
+    -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' "https://$HOST/socket.io/?EIO=4&transport=websocket")
 if [ "$ws" = 101 ]; then ok "live connections (WebSocket) work"; else warn "WebSocket check returned $ws. Sketch Board may be slower until nginx passes the Upgrade headers."; fi
 
 say "7/7 GitHub"
@@ -159,4 +160,4 @@ else
 fi
 ok "version $(git log -1 --format='%h %s')"
 
-printf '\nALL DONE: https://%s is running WebUtilsPro.\n' "$DOMAIN"
+printf '\nALL DONE: https://%s is running WebUtilsPro.\n' "$HOST"

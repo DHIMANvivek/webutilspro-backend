@@ -102,3 +102,25 @@ Check the app on the VPS:
 pm2 status
 pm2 logs webutilspro-api
 ```
+
+## 7. HTTPS for the IP address
+
+The API has no domain. Its address is `https://141.148.206.42`, and the website uses it in `next.config.js` and `lib/backend.ts`.
+
+Let's Encrypt gives certificates to IP addresses too, but only for 6 days at a time, and certbot needs version 5.4 or newer. Ubuntu's own package is too old, so certbot comes from snap, which also renews the certificate by itself:
+
+```bash
+sudo snap install --classic certbot
+sudo /snap/bin/certbot certonly --webroot -w /var/www/html \
+  --preferred-profile shortlived --ip-address 141.148.206.42 \
+  --cert-name 141.148.206.42 --deploy-hook "systemctl reload nginx"
+```
+
+The nginx site is `/etc/nginx/sites-available/webutilspro.com`. Two things in it matter:
+
+- The server on port 443 is the `default_server`, because browsers send no server name to an IP address.
+- Port 80 stays open and serves `/.well-known/acme-challenge/` from `/var/www/html`. Without it, the certificate can't be renewed.
+
+Check the renewal with `sudo /snap/bin/certbot renew --dry-run`.
+
+A cron job of the user `ubuntu` calls `/api/health` every 10 minutes and writes failures to `~/api-ping.log`. See it with `crontab -l`.
